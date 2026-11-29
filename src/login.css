@@ -1,0 +1,72 @@
+.login-layout {
+  --accent: #bded77;
+  display: grid;
+  grid-template-columns: 1.04fr 1fr;
+  max-width: 1120px;
+  margin: clamp(.5rem, 3vh, 2rem) auto;
+  border: 1px solid #3d4136;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #1c1e1a;
+}
+.login-brand-panel {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  min-height: 580px;
+  padding: clamp(1.6rem, 3vw, 3rem);
+  color: #f4f8e9;
+  background-color: #151b13;
+  background-image: linear-gradient(#c9ec8f0c 1px, transparent 1px), linear-gradient(90deg, #c9ec8f0c 1px, transparent 1px), radial-gradient(ellipse at 65% 42%, #496630 0%, #293c21 36%, #141b13 78%);
+  background-size: 26px 26px, 26px 26px, auto;
+}
+.login-brand {display:flex;align-items:center;gap:.65rem;font-weight:750;font-size:1.18rem;letter-spacing:-.04em}
+.login-brand svg {width:23px;height:28px;color:var(--accent)}
+.login-emblem {position:relative;display:grid;place-items:center;width:100%;min-height:260px;flex:1}
+.login-emblem .origin-symbol {width:100%;height:100%;min-height:260px;z-index:1}
+.login-emblem .origin-symbol-fallback {inset:15% 22%;width:56%;height:70%;color:#c0e991;filter:drop-shadow(4px 8px 0 #243322)}
+.login-orbit {position:absolute;width:min(70%,270px);aspect-ratio:1;border:1px solid #cedca541;border-radius:50%}
+.login-orbit::after {content:"";position:absolute;inset:-8%;border:1px dashed #cedca525;border-radius:50%}
+.login-brand-title>span {font:600 .72rem/1.5 monospace;letter-spacing:.16em;text-transform:uppercase;color:#c8d6b9}
+.login-brand-title h2 {margin:.4rem 0 0;font-size:clamp(3.7rem,6vw,6.1rem);line-height:.83;letter-spacing:-.08em;font-weight:800}
+.login-brand-title h2 span {color:var(--accent)}
+.login-form-panel {display:grid;align-items:center;padding:clamp(1.4rem,4.3vw,4.8rem)}
+.login-form-inner {width:100%;max-width:420px;margin:auto}
+.login-form-inner h1 {font-size:clamp(2rem,3.3vw,3.1rem);letter-spacing:-.065em;line-height:1.05}
+.login-intro,.login-switch,.login-form p {color:#bfc4b7;font-size:.9rem;line-height:1.55}
+.login-intro {margin:.65rem 0 1.65rem}
+.login-form-inner .notice {margin:0 0 1rem}
+.login-google,.login-submit {display:flex;align-items:center;justify-content:center;gap:.8rem;min-height:48px;width:100%;border-radius:8px;font-weight:700}
+.login-google {background:#f1f3ec;color:#20251f;border-color:transparent}
+.google-letter {font:bold 1.25rem/1 Arial,sans-serif;color:#376bb4}
+.login-divider {display:flex;align-items:center;gap:.75rem;margin:1.35rem 0;color:#b3b9aa;font-size:.78rem}
+.login-divider::before,.login-divider::after {content:"";height:1px;flex:1;background:#404438}
+.login-form {display:grid;gap:.55rem}
+.login-form label {font-size:.88rem;font-weight:600}
+.login-field {display:flex;align-items:center;gap:.7rem;min-height:47px;padding:0 .85rem;border-radius:8px;border:1px solid #4c5246;background:#151713;color:#b1b9a8}
+.login-field:focus-within {border-color:var(--accent);outline:1px solid var(--accent)}
+.login-field input {min-width:0;width:100%;height:46px;outline:none;border:0;background:transparent;color:#f2f5ec;font-size:1rem}
+.login-label-row,.login-remember {display:flex;align-items:center;gap:.5rem;margin-top:.65rem}
+.login-label-row {justify-content:space-between}
+.login-text,.login-reveal {background:transparent;border:0;padding:.25rem 0}
+.login-text {font-size:.84rem;color:var(--accent);font-weight:650}
+.login-text:hover {text-decoration:underline}
+.login-reveal {display:grid;place-items:center;min-width:32px;min-height:40px}
+.login-remember input {width:16px;height:16px;margin:0;accent-color:var(--accent)}
+.login-submit {margin:.7rem 0 .15rem;background:var(--accent);color:#19210f;border-color:transparent}
+.login-submit:hover,.login-google:hover {filter:brightness(1.06)}
+.login-switch {margin-top:1.15rem;text-align:center}
+@media(max-width:740px) {
+  .login-layout {grid-template-columns:1fr;max-width:530px;margin:.35rem auto 1rem;border-radius:14px}
+  .login-brand-panel {min-height:116px;padding:1.15rem 1.4rem;justify-content:center;gap:.4rem}
+  .login-brand {font-size:clamp(1.7rem,6vw,2.3rem)}
+  .login-brand-title h2 {display:none}
+  .login-brand-title>span {font-size:.64rem}
+  .login-emblem {position:absolute;right:2%;top:0;bottom:0;width:33%;min-height:0}
+  .login-emblem .origin-symbol {min-height:0;height:100%}
+  .login-emblem .symbol-control {bottom:2px;right:0}
+  .login-form-panel {padding:1.65rem clamp(1rem,5vw,2rem)}
+}

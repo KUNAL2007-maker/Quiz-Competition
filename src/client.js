@@ -13,6 +13,8 @@ export async function api(path,body){
 }
 export function friendly(err){
   if(!err?.code)return err?.message||'Please try again.';
+  if(err.code==='auth/popup-blocked')return 'Your browser blocked Google sign-in. Allow pop-ups for this site, then try again.';
+  if(err.code==='auth/unauthorized-domain')return 'Google sign-in is unavailable on this address. Open www.nullorigin.live or use email sign-in.';
   const messages={'auth/invalid-credential':'Check your email and password. If you registered with Google, use Google to sign in and set a password in your profile.','auth/email-already-in-use':'This email already has an account. Sign in or reset your password.','auth/weak-password':'Choose a stronger password.','auth/popup-closed-by-user':'Google sign-in was closed.','auth/too-many-requests':'Too many requests. Please try again later.','auth/invalid-action-code':'This link has expired or was already used. Request a new email.','auth/network-request-failed':'Check your internet connection and retry.'};
   return messages[err.code]||'Unable to complete sign-in. Please retry.';
 }

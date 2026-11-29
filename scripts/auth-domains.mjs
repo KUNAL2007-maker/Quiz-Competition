@@ -18,9 +18,10 @@ async function readDomains() {
 const existing = await readDomains();
 if (!hosts.every(host => existing.includes(host))) {
   if (!process.argv.includes('--apply')) throw Error('Production host missing from Firebase');
-  endpoint.searchParams.set('updateMask','authorizedDomains');
-  endpoint.searchParams.set('fields','authorizedDomains');
-  const response = await fetch(endpoint,{
+  const updateUrl = new URL(endpoint);
+  updateUrl.searchParams.set('updateMask','authorizedDomains');
+  updateUrl.searchParams.set('fields','authorizedDomains');
+  const response = await fetch(updateUrl,{
     method:'PATCH',headers,signal:AbortSignal.timeout(12000),
     body:JSON.stringify({authorizedDomains:[...new Set([...existing,...hosts])]})
   });
