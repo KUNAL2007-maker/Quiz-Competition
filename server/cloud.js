@@ -52,7 +52,7 @@ export async function identify(req){
     const ticket=await verifier.verifySignedJwtWithCertsAsync(raw,certs,project(),['https://securetoken.google.com/'+project()]);
     const p=ticket.getPayload();
     if(!p.sub||!p.email||!p.auth_time||p.auth_time>Date.now()/1000+60)throw Error();
-    return {uid:p.sub,email:p.email,verified:p.email_verified===true,admin:isQuizHost(p),authTime:p.auth_time,raw};
+    return {uid:p.sub,email:p.email,verified:p.email_verified===true,admin:isQuizHost(p),provider:p.firebase?.sign_in_provider,authTime:p.auth_time,raw};
   }catch{throw new Fault(401,'Your sign-in expired. Please sign in again.')}
 }
 const root=()=>'projects/'+project()+'/databases/(default)/documents';

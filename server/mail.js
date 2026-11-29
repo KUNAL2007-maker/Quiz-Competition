@@ -23,7 +23,7 @@ export async function mailRoute(kind,b,user,ip){
   const email=kind==='reset'?emailKey(b.email):emailKey(user?.email);
   requireThat(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&email.length<=254,400,'Enter a valid email address.');
   if(kind==='link'||kind==='confirm'){
-    requireThat(user?.verified && Date.now()/1000-user.authTime<600,403,'Sign in again with Google to set your password.');
+    requireThat(user?.verified && user.provider==='google.com' && Date.now()/1000-user.authTime<600,403,'Sign in again with Google to set your password.');
   }
   if(kind==='confirm'){
     requireThat(/^\d{6}$/.test(b.code)&&typeof b.password==='string'&&b.password.length>=8&&b.password.length<=128,400,'Enter the six-digit code and a password of 8–128 characters.');

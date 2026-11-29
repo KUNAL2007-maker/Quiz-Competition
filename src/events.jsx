@@ -1,13 +1,15 @@
 import React,{createContext,useCallback,useContext,useEffect,useState} from 'react';
-import {Link,useParams} from 'react-router-dom';
+import {Link,useLocation,useParams} from 'react-router-dom';
 import {api,date,duration} from './client';
 import {useAccount,Msg} from './account';
 const Events=createContext(null);
 export const useEvents=()=>useContext(Events);
 export function EventsProvider({children}){
+ const {user}=useAccount(),{pathname}=useLocation();
+ const needsEvents=!!user || /^\/(leaderboard|standings)(\/|$)/.test(pathname);
  const [state,set]=useState({events:[],loading:true,error:''});
  const refresh=useCallback(async()=>{try{const r=await api('/events');set({events:r.events,error:'',loading:false})}catch(e){set(s=>({...s,error:e.message,loading:false}))}},[]);
- useEffect(()=>{refresh();const tick=()=>{if(document.visibilityState==='visible')refresh()};const id=setInterval(tick,60000);return()=>clearInterval(id)},[refresh]);
+ useEffect(()=>{if(!needsEvents)return;refresh();const tick=()=>{if(document.visibilityState==='visible')refresh()};const id=setInterval(tick,60000);return()=>clearInterval(id)},[refresh,needsEvents]);
  return <Events.Provider value={{...state,refresh}}>{children}</Events.Provider>
 }
 export function Competitions(){

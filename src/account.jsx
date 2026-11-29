@@ -1,13 +1,15 @@
 import React,{createContext,useContext,useEffect,useState,useCallback,useRef} from 'react';
-import {Link,useNavigate,useSearchParams} from 'react-router-dom';
+import {Link,Navigate,useSearchParams} from 'react-router-dom';
 import {onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signInWithPopup,GoogleAuthProvider,signOut,applyActionCode,verifyPasswordResetCode,confirmPasswordReset,reauthenticateWithPopup} from 'firebase/auth';
 import {auth,api,friendly} from './client';
+import {browserLocalPersistence,browserSessionPersistence,inMemoryPersistence,setPersistence} from 'firebase/auth';
+import {afterLogin} from './access';
 const Context=createContext(null);
 export const useAccount=()=>useContext(Context);
 export function AccountProvider({children}){
   const [state,set]=useState({user:null,profile:null,admin:false,loading:!!auth,error:''});const epoch=useRef(0);
   const refresh=useCallback(async()=>{
-    const id=++epoch.current,user=auth?.currentUser||null;
+    const id=++epoch.current,user=auth?.currentUser?.emailVerified ? auth.currentUser : null;
     set({user,profile:null,admin:false,loading:!!user,error:''});
     if(!user)return;
     try{const val=await api('/me');if(id===epoch.current)set({user,profile:val.profile,admin:val.admin,loading:false,error:''})}
@@ -18,27 +20,67 @@ export function AccountProvider({children}){
 }
 export function Msg({children}){return children?<p className="notice" role="status">{children}</p>:null}
 export function Login(){
-  const {user,refresh}=useAccount(),[params]=useSearchParams(),navigate=useNavigate();
-  const [mode,setMode]=useState('login'),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false);
-  const target=params.get('next')||'/profile';
-  const done=()=>navigate(/^\/(quiz\/[-\w]+|profile|certification)$/.test(target)?target:'/profile',{replace:true});
-  async function submit(e,google=false){e.preventDefault();if(busy)return;setMsg('');setBusy(true);
-    try{if(!auth)throw Error('Sign-in is awaiting Firebase configuration.');
-      if(google){await signInWithPopup(auth,new GoogleAuthProvider());done();return}
-      const d=new FormData(e.currentTarget),email=String(d.get('email')||'').trim(),password=d.get('password');
-      if(mode==='reset'){await api('/mail/reset',{email});setMsg('If this address has an account, a reset email is on its way.');return}
-      if(mode==='signup'){await createUserWithEmailAndPassword(auth,email,password);await api('/mail/verify',{});}
-      else await signInWithEmailAndPassword(auth,email,password);
-      done();
+  const {user}=useAccount(), [params]=useSearchParams();
+  const [mode,setMode]=useState('login'), [msg,setMsg]=useState(''), [busy,setBusy]=useState(false);
+  const [remember,setRemember]=useState(false), [verificationPending,setPending]=useState(false);
+  const target=afterLogin(params.get('next'));
+  if(user && !busy) return <Navigate to={target} replace/>;
+  async function submit(e, method='password'){
+    e.preventDefault();
+    if(busy)return;
+    const data=method==='google'?null:new FormData(e.currentTarget);
+    const email=String(data?.get('email')||'').trim(), password=data?.get('password');
+    setMsg('');setBusy(true);
+    try{
+      if(!auth)throw Error('Sign-in is awaiting Firebase configuration.');
+      if(method!=='google' && mode==='reset'){
+        await api('/mail/reset',{email});
+        setMsg('If this address has an account, a reset email is on its way.');
+        return;
+      }
+      const persistence=remember?browserLocalPersistence:browserSessionPersistence;
+      if(method==='google'){
+        await setPersistence(auth,persistence);
+        const result=await signInWithPopup(auth,new GoogleAuthProvider());
+        if(!result.user.emailVerified){await signOut(auth);throw Error('Use a verified Google account to sign in.')}
+        return;
+      }
+      // Verification needs a temporary Firebase session to authorize the email.
+      await setPersistence(auth,inMemoryPersistence);
+      const signup=mode==='signup', resend=method==='resend';
+      const result=signup?await createUserWithEmailAndPassword(auth,email,password):await signInWithEmailAndPassword(auth,email,password);
+      if(signup || !result.user.emailVerified){
+        try{
+          setMode('login');setPending(true);
+          if(signup || resend){
+            await api('/mail/verify',{});
+            setMsg('Verification email sent. Open the link in your inbox, then sign in with the same email and password.');
+          }else{
+            setMsg('Verify your email before signing in. Check your inbox, or use Resend verification below.');
+          }
+        }catch{
+          setMsg('Your account is waiting for verification. Enter your email and password and choose Resend verification to try again.');
+        }finally{await signOut(auth)}
+        return;
+      }
+      await setPersistence(auth,persistence);
     }catch(err){setMsg(friendly(err))}finally{setBusy(false)}
   }
-  return <section className="page narrow"><h1>Operator Account</h1><div className="panel stack">{user?<><h2>Signed in</h2><Link className="btn" to="/profile">Open profile</Link><button onClick={async()=>{await signOut(auth);await refresh()}}>Sign out</button></>:<>
-  <h2>{mode==='reset'?'Reset password':mode==='signup'?'Create your account':'Sign in to Null Origin'}</h2>
-  <button disabled={busy} onClick={e=>submit(e,true)}>Continue with Google</button>
-  <form className="stack" onSubmit={submit}><label>Email<input name="email" type="email" autoComplete="email" required/></label>{mode!=='reset'&&<label>Password<input name="password" type="password" autoComplete={mode==='signup'?'new-password':'current-password'} minLength={mode==='signup'?8:1} required/></label>}
-  <button className="btn" disabled={busy}>{mode==='reset'?'Send reset link':mode==='signup'?'Create account':'Sign in'}</button></form>
-  <div className="actions">{['login','signup','reset'].filter(v=>v!==mode).map(v=><button key={v} onClick={()=>{setMode(v);setMsg('')}}>{v==='signup'?'Create account':v==='reset'?'Forgot password?':'Back to sign in'}</button>)}</div></>}
-  <Msg>{msg}</Msg></div></section>
+  function switchMode(next){setMode(next);setPending(false);setMsg('')}
+  return <section className="page narrow"><h1>{mode==='signup'?'Create your Null Origin account':mode==='reset'?'Reset your password':'Sign in to Null Origin'}</h1>
+    <div className="panel stack"><Msg>{msg}</Msg>
+    {mode!=='reset'&&<button disabled={busy} onClick={e=>submit(e,'google')}>Continue with Google</button>}
+    <form className="stack" onSubmit={e=>submit(e,e.nativeEvent.submitter?.value)}>
+      <label>Email<input name="email" type="email" autoComplete="email" required/></label>
+      {mode!=='reset'&&<label>Password<input key={mode} name="password" type="password" autoComplete={mode==='signup'?'new-password':'current-password'} minLength={mode==='signup'?8:1} required/></label>}
+      {mode==='signup'&&<p>We’ll email you a verification link. After you verify, sign in to enter the site.</p>}
+      {mode==='login'&&<label className="choice"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>Remember me on this device</label>}
+      <button className="btn" type="submit" value="password" disabled={busy}>{mode==='reset'?'Send reset link':mode==='signup'?'Create account':'Sign in'}</button>
+      {mode==='login'&&verificationPending&&<button type="submit" value="resend" disabled={busy}>Resend verification</button>}
+    </form>
+    {mode==='login'&&<p>Joined with Google? Continue with Google, then open My Profile to add a password.</p>}
+    <div className="actions">{['login','signup','reset'].filter(v=>v!==mode).map(v=><button key={v} disabled={busy} onClick={()=>switchMode(v)}>{v==='signup'?'Create account':v==='reset'?'Forgot password?':'Back to sign in'}</button>)}</div>
+    </div></section>
 }
 export function Profile(){
  const {user,profile,loading,error,refresh}=useAccount();const [params]=useSearchParams();const [msg,set]=useState(''),[busy,setBusy]=useState(false),[linkSent,setLink]=useState(false);
@@ -59,6 +101,6 @@ export function Profile(){
 }
 export function EmailAction(){
  const [params]=useSearchParams(),code=params.get('oobCode'),reset=params.get('mode')==='resetPassword';const [msg,set]=useState('Checking your link…'),[ready,setReady]=useState(false);
- useEffect(()=>{let alive=true;async function go(){try{if(!auth||!code)throw Error('This email link is incomplete.');if(reset){await verifyPasswordResetCode(auth,code);if(alive){setReady(true);set('Choose your new password.')}}else if(params.get('mode')==='verifyEmail'){await applyActionCode(auth,code);if(auth.currentUser){await auth.currentUser.reload();await auth.currentUser.getIdToken(true)}if(alive)set('Your email is verified. Return to your profile to compete.')}else throw Error('Unknown email action.')}catch(e){if(alive)set(friendly(e))}}go();return()=>{alive=false}},[code,reset]);
- return <section className="page narrow panel stack"><h1>{reset?'Reset password':'Email verification'}</h1><Msg>{msg}</Msg>{ready&&<form className="stack" onSubmit={async e=>{e.preventDefault();try{await confirmPasswordReset(auth,code,new FormData(e.currentTarget).get('password'));setReady(false);set('Password updated. You can sign in.')}catch(err){set(friendly(err))}}}><label>New password<input name="password" type="password" autoComplete="new-password" minLength="8" required/></label><button className="btn">Save password</button></form>}<Link to={reset?'/login':'/profile'}>Continue</Link></section>
+ useEffect(()=>{let alive=true;async function go(){try{if(!auth||!code)throw Error('This email link is incomplete.');if(reset){await verifyPasswordResetCode(auth,code);if(alive){setReady(true);set('Choose your new password.')}}else if(params.get('mode')==='verifyEmail'){await applyActionCode(auth,code);if(auth.currentUser){await auth.currentUser.reload();await auth.currentUser.getIdToken(true)}if(alive)set('Your email is verified. Sign in with the same email and password to continue.')}else throw Error('Unknown email action.')}catch(e){if(alive)set(friendly(e))}}go();return()=>{alive=false}},[code,reset]);
+ return <section className="page narrow panel stack"><h1>{reset?'Reset password':'Email verification'}</h1><Msg>{msg}</Msg>{ready&&<form className="stack" onSubmit={async e=>{e.preventDefault();try{await confirmPasswordReset(auth,code,new FormData(e.currentTarget).get('password'));setReady(false);set('Password updated. You can sign in.')}catch(err){set(friendly(err))}}}><label>New password<input name="password" type="password" autoComplete="new-password" minLength="8" required/></label><button className="btn">Save password</button></form>}<Link to="/login">Continue to sign in</Link></section>
 }

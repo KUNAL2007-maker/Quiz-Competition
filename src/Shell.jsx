@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Award, KeyRound, LayoutDashboard, LogIn, Menu, Search, Settings, ShieldAlert, Trophy, UserCheck, X } from 'lucide-react';
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Award, KeyRound, LayoutDashboard, Menu, Search, Settings, ShieldAlert, Trophy, UserCheck, X } from 'lucide-react';
+import { signOut } from 'firebase/auth';
+import { auth, friendly } from './client';
+import { isPublicPage } from './access';
 import { useAccount } from './account.jsx';
 import { useEvents } from './events.jsx';
 import { NullOriginLogo } from './branding/NullOriginLogo';
@@ -20,9 +23,8 @@ const titles = {
   '/standings': 'Final Standings', '/about': 'About Us', '/terms': 'Terms & Conditions', '/privacy': 'Privacy Policy',
   '/auth': 'Account Verification', '/verify': 'Certificate Verification', '/results': 'Quiz Results',
 };
-function MenuContent({ close, user, admin }) {
-  const accountNav = [...profileNav, ['/login', user ? 'Operator Account' : 'Sign In', LogIn]];
-  const groups = [['Command Network', mainNav], ['Operator Dossier', accountNav]];
+function MenuContent({ close, admin }) {
+  const groups = [['Command Network', mainNav], ['Operator Dossier', profileNav]];
   if (admin) groups.unshift(['Administration', [['/admin', 'Admin Console', KeyRound]]]);
   return <>
     <div className="origin-brand-row"><Link to="/" className="origin-brand" onClick={close}><NullOriginLogo />NULL ORIGIN</Link>
@@ -52,14 +54,16 @@ function SearchContent({ close }) {
   </>;
 }
 export default function Shell() {
-  const { user, admin } = useAccount();
-  const { pathname } = useLocation();
+  const { user, admin, loading } = useAccount();
+  const { pathname, search, hash } = useLocation();
+  const navigate = useNavigate();
+  const [accountMessage, setAccountMessage] = useState('');
   const title = titles['/' + pathname.split('/')[1]] || 'Null Origin';
   const dialog = useRef(null);
   const [panel, setPanel] = useState(null);
   function close() { dialog.current?.close(); setPanel(null); }
   useEffect(() => {
-    if (panel && !dialog.current.open) dialog.current.showModal();
+    if (panel && dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [panel]);
   useEffect(() => {
     dialog.current?.close();
@@ -67,16 +71,27 @@ export default function Shell() {
     document.title = title + ' | Null Origin';
     window.scrollTo(0, 0);
   }, [pathname, title]);
+  if (!user && !isPublicPage(pathname)) {
+    if (loading) return <main className="page" role="status">Checking sign-in…</main>;
+    const next = pathname === '/' ? '' : '?next=' + encodeURIComponent(pathname + search + hash);
+    return <Navigate to={'/login' + next} replace/>;
+  }
+  async function logout() {
+    try {
+      await signOut(auth);
+      close();
+      navigate('/login', {replace:true});
+    } catch (error) { setAccountMessage(friendly(error)); }
+  }
   return <div className="origin-shell">
     <a className="origin-skip" href="#origin-main">Skip to content</a>
-    <aside className="origin-sidebar"><MenuContent user={user} admin={admin} /></aside>
+    {user && <aside className="origin-sidebar"><MenuContent admin={admin} /></aside>}
     <div className="origin-workspace">
       <header className="origin-header">
-        <div className="origin-page-name"><button type="button" className="origin-icon origin-menu-trigger" aria-label="Open navigation" onClick={() => setPanel('menu')}><Menu /></button>
+        <div className="origin-page-name">{user ? <button type="button" className="origin-icon origin-menu-trigger" aria-label="Open navigation" onClick={() => setPanel('menu')}><Menu /></button> : <Link to="/" className="origin-brand" aria-label="Null Origin home"><NullOriginLogo /></Link>}
           <span>{title}</span></div>
-        <button type="button" className="origin-search-trigger" aria-label="Search pages and competitions" onClick={() => setPanel('search')}><Search size={16} /><span>Search competitions or pages…</span></button>
-        <div className="origin-account-actions"><Link to="/settings" className="origin-icon" aria-label="Settings"><Settings size={18} /></Link>
-          <Link to={user ? '/profile' : '/login'} className="origin-account" aria-label={user ? 'Open profile' : 'Sign in'}><UserCheck size={16} /><span>{user ? 'My Profile' : 'Sign In'}</span></Link></div>
+        {user && <button type="button" className="origin-search-trigger" aria-label="Search pages and competitions" onClick={() => setPanel('search')}><Search size={16} /><span>Search competitions or pages…</span></button>}
+        <div className="origin-account-actions"><button type="button" className="origin-account" aria-label="Open profile menu" aria-haspopup="dialog" onClick={() => {setAccountMessage('');setPanel('account')}}><UserCheck size={16} /><span>Profile</span></button></div>
       </header>
       <main id="origin-main" tabIndex="-1" className="origin-main"><Outlet /></main>
       <footer className="origin-footer">
@@ -85,14 +100,17 @@ export default function Shell() {
         <small>© {new Date().getFullYear()} Null Origin</small>
       </footer>
     </div>
-    <dialog ref={dialog} className={panel === 'menu' ? 'origin-drawer' : 'origin-dialog'} aria-label={panel === 'menu' ? 'Navigation' : 'Site search'}
+    <dialog ref={dialog} className={panel === 'menu' ? 'origin-drawer' : 'origin-dialog'} aria-label={panel === 'menu' ? 'Navigation' : panel === 'account' ? 'Profile menu' : 'Site search'}
       onClose={() => setPanel(null)} onClick={event => {
         if (event.target === dialog.current) {
           const rect = dialog.current.getBoundingClientRect();
           if (event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom) close();
         }
       }}>
-      {panel === 'menu' && <MenuContent user={user} admin={admin} close={close} />}
+      {panel === 'menu' && user && <MenuContent admin={admin} close={close} />}
+      {panel === 'account' && <div className="stack"><div className="origin-dialog-heading"><h2>Profile</h2><button className="origin-icon" aria-label="Close profile menu" onClick={close}><X /></button></div>
+        {user ? <><Link to="/profile" onClick={close}>My Profile</Link><Link to="/settings" onClick={close}>Settings</Link><button className="btn" onClick={logout}>Sign out</button></> : <Link className="btn" to="/login" onClick={close}>Sign in</Link>}
+        {accountMessage && <p role="alert">{accountMessage}</p>}</div>}
       {panel === 'search' && <SearchContent close={close} />}
     </dialog>
   </div>;

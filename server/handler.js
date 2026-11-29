@@ -16,9 +16,11 @@ export async function dispatch(method,path,b,user,ip){
   if(key==='verify'&&get)return verify(id);
   if(key==='mail'&&id==='reset'&&post){await mailRoute(id,b,null,ip);return {ok:true}}
   requireThat(user,401,'Sign in to continue.');
+  if(key==='mail'&&post&&id==='verify'){await mailRoute(id,b,user,ip);return {ok:true}}
+  requireThat(user.verified,403,'Verify your email and sign in again to continue.');
   if(key==='me'&&get)return {admin:user.admin,profile:(await db.get('profiles/'+digest(user.uid)))?.data||null};
   if(key==='profile'&&post){const data=profileData(b,user.uid);await mutate('profiles/'+digest(user.uid),()=>data);return {profile:data}}
-  if(key==='mail'&&post&&['verify','link','confirm'].includes(id)){await mailRoute(id,b,user,ip);return {ok:true}}
+  if(key==='mail'&&post&&['link','confirm'].includes(id)){await mailRoute(id,b,user,ip);return {ok:true}}
   if(key==='admin'&&post&&id==='events'){requireThat(user.admin,403,'Administrator access required.');return {event:await publish(eventData(b))}}
   if(key==='certificates'&&get)return {certificates:await certificates(user)};
   if(key==='quiz'&&id){
