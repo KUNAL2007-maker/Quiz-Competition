@@ -2,10 +2,13 @@ import nodemailer from 'nodemailer';
 import {randomInt,randomBytes,createHmac,timingSafeEqual} from 'node:crypto';
 import {mutate,project,token} from './cloud.js';
 import {requireThat,digest,emailKey} from './domain.js';
-export async function sendEmail(to,subject,text){
+export function smtpTransport(){
   requireThat(process.env.SMTP_HOST&&process.env.SMTP_USER&&process.env.SMTP_PASSWORD,503,'Email delivery is awaiting configuration.');
   const port=Number(process.env.SMTP_PORT||587);
-  const client=nodemailer.createTransport({host:process.env.SMTP_HOST,port,secure:port===465,requireTLS:port!==465,auth:{user:process.env.SMTP_USER,pass:process.env.SMTP_PASSWORD},connectionTimeout:8000,socketTimeout:12000});
+  return nodemailer.createTransport({host:process.env.SMTP_HOST,port,secure:port===465,requireTLS:port!==465,auth:{user:process.env.SMTP_USER,pass:process.env.SMTP_PASSWORD},connectionTimeout:8000,socketTimeout:12000});
+}
+export async function sendEmail(to,subject,text){
+  const client=smtpTransport();
   await client.sendMail({from:'Null Origin <contact@nullorigin.live>',to,subject:'Null Origin · '+subject,text});
 }
 export async function throttle(key,limit,windowMs){
