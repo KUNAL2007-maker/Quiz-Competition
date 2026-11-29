@@ -4,10 +4,11 @@ import {onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPass
 import {auth,api,friendly} from './client';
 import {browserLocalPersistence,browserSessionPersistence,inMemoryPersistence,setPersistence} from 'firebase/auth';
 import {afterLogin} from './access';
-import {ArrowRight, Eye, EyeOff, LockKeyhole, Mail} from 'lucide-react';
+import {ArrowRight, Circle, CircleCheck, Eye, EyeOff, Flag, KeyRound, LockKeyhole, Mail, ShieldCheck, UserRound} from 'lucide-react';
 import Symbol from './branding/Symbol';
 import {NullOriginLogo} from './branding/NullOriginLogo';
 import './login.css';
+import './profile.css';
 const Context=createContext(null);
 export const useAccount=()=>useContext(Context);
 export function AccountProvider({children}){
@@ -104,16 +105,41 @@ export function Profile(){
  if(loading)return <p role="status">Loading your profile…</p>;
  if(!user)return <Link className="btn" to="/login">Sign in to view your profile</Link>;
  const google=user.providerData.some(p=>p.providerId==='google.com'),password=user.providerData.some(p=>p.providerId==='password');
- return <section className="page narrow"><h1>Operator Profile</h1><Msg>{error||msg||(params.get('required')?'Complete your profile before entering the competition.':'')}</Msg>
- <div className="panel stack"><h2>Competitor details</h2><p>{user.emailVerified?'Email verified':'Verification pending'}</p>
- {!user.emailVerified&&<div className="actions"><button disabled={busy} onClick={()=>job(async()=>{await api('/mail/verify',{});set('Verification email sent.')})}>Resend verification</button><button disabled={busy} onClick={()=>job(async()=>{await user.reload();await user.getIdToken(true);await refresh();set(user.emailVerified?'Verified.':'Check your inbox for the verification link.')})}>I verified my email</button></div>}
- <form className="stack" key={user.uid} onSubmit={e=>{e.preventDefault();const b=Object.fromEntries(new FormData(e.currentTarget));job(async()=>{await api('/profile',b);await refresh();set('Profile saved.')})}}>
- <label>Full name for certificates<input name="fullName" defaultValue={profile?.fullName} maxLength="90" autoComplete="name" required/></label>
- <label>Leaderboard username<input name="username" defaultValue={profile?.username} maxLength="32" placeholder="Choose a callsign"/></label>
- <label>WhatsApp number<input type="tel" inputMode="tel" name="phone" defaultValue={profile?.phone} placeholder="10-digit Indian number" required/></label>
- <button className="btn" disabled={busy}>Save profile</button></form>{profile&&user.emailVerified&&<Link to={/^\/quiz\/[\w-]+$/.test(params.get('next')||'')?params.get('next'):'/competitions'}>Continue to competition →</Link>}</div>
- {google&&!password&&<section className="panel stack"><h2>Add password sign-in</h2>{!linkSent?<button disabled={busy} onClick={()=>job(async()=>{await reauthenticateWithPopup(user,new GoogleAuthProvider());await user.getIdToken(true);await api('/mail/link',{});setLink(true);set('Check your email for a six-digit code.')})}>Verify with Google and send code</button>:<form className="stack" onSubmit={e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));job(async()=>{await api('/mail/confirm',data);await user.reload();await refresh();setLink(false);set('Password linked. You can now use either sign-in method.')})}}>
- <label>Email code<input name="code" pattern="[0-9]{6}" autoComplete="one-time-code" required/></label><label>New password<input name="password" type="password" autoComplete="new-password" minLength="8" required/></label><button disabled={busy}>Set password</button></form>}</section>}</section>
+ const complete=Boolean(profile?.fullName && profile?.username && profile?.phone && user.emailVerified);
+ const returnTo=afterLogin(params.get('next'));
+ const competition=returnTo.startsWith('/quiz/')?returnTo:'/competitions';
+ return <section className="page my-profile" aria-labelledby="profile-title">
+   <header className="profile-banner">
+     <div className="profile-banner-copy"><h1 id="profile-title">My Profile</h1>
+       <p>{profile?.username || 'Complete your details to enter a competition.'}</p>
+       <span className="profile-state"><ShieldCheck size={15} aria-hidden="true"/>{user.emailVerified?'Email verified':'Verification pending'}</span>
+     </div>
+     <div className="profile-seal" aria-hidden="true"><NullOriginLogo/></div>
+   </header>
+   <Msg>{error||msg||(!complete && params.get('required')?'Complete your profile before entering the competition.':'')}</Msg>
+   <div className="profile-columns">
+     <section className="profile-card"><header className="profile-heading"><UserRound aria-hidden="true"/><h2>Competitor details</h2></header>
+       <form className="profile-form" key={user.uid} onSubmit={e=>{e.preventDefault();const fields=Object.fromEntries(new FormData(e.currentTarget));job(async()=>{await api('/profile',fields);await refresh();set('Profile saved.')})}}>
+         <label>Full name for certificates<input name="fullName" defaultValue={profile?.fullName} maxLength="90" autoComplete="name" required/></label>
+         <label>Leaderboard username<input name="username" defaultValue={profile?.username} maxLength="32" placeholder="Choose a callsign"/></label>
+         <label>WhatsApp number<input type="tel" inputMode="tel" autoComplete="tel-national" name="phone" defaultValue={profile?.phone} placeholder="10-digit Indian number" required/></label>
+         <div className="profile-save"><button className="btn" disabled={busy}>Save profile <ArrowRight size={16} aria-hidden="true"/></button></div>
+       </form>
+     </section>
+     <aside className="profile-side">
+       <section className="profile-card"><header className="profile-heading"><Flag aria-hidden="true"/><h2>Competition entry</h2></header>
+         <ul className="profile-checks">{[[user.emailVerified,'Email verified'],[profile?.fullName,'Certificate name'],[profile?.username,'Leaderboard username'],[profile?.phone,'WhatsApp number']].map(([done,label])=><li key={label}>{done?<CircleCheck aria-label="Complete"/>:<Circle aria-label="Pending"/>}{label}</li>)}</ul>
+         {complete&&<Link className="profile-link" to={competition}>Continue to competition <ArrowRight size={15} aria-hidden="true"/></Link>}
+       </section>
+       <section className="profile-card"><header className="profile-heading"><KeyRound aria-hidden="true"/><h2>Sign-in methods</h2></header>
+         <p>{[google&&'Google',password&&'Email and password'].filter(Boolean).join(' · ')||'Firebase account'}</p>
+         {!user.emailVerified&&<div className="actions"><button disabled={busy} onClick={()=>job(async()=>{await api('/mail/verify',{});set('Verification email sent.')})}>Resend verification</button><button disabled={busy} onClick={()=>job(async()=>{await user.reload();await user.getIdToken(true);await refresh()})}>I verified my email</button></div>}
+         {google&&!password&&<div className="profile-linking"><h3>Add password sign-in</h3>{!linkSent?<button disabled={busy} onClick={()=>job(async()=>{await reauthenticateWithPopup(user,new GoogleAuthProvider());await user.getIdToken(true);await api('/mail/link',{});setLink(true);set('Check your email for a six-digit code.')})}>Verify with Google and send code</button>:<form className="profile-form" onSubmit={e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));job(async()=>{await api('/mail/confirm',data);await user.reload();await refresh();setLink(false);set('Password linked. You can now use either sign-in method.')})}}>
+           <label>Email code<input name="code" pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" required/></label><label>New password<input name="password" type="password" autoComplete="new-password" minLength="8" required/></label><button disabled={busy}>Set password</button></form>}</div>}
+       </section>
+     </aside>
+   </div>
+ </section>;
 }
 export function EmailAction(){
  const [params]=useSearchParams(),code=params.get('oobCode'),reset=params.get('mode')==='resetPassword';const [msg,set]=useState('Checking your link…'),[ready,setReady]=useState(false);

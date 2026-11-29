@@ -67,6 +67,5 @@
   .login-brand-title>span {font-size:.64rem}
   .login-emblem {position:absolute;right:2%;top:0;bottom:0;width:33%;min-height:0}
   .login-emblem .origin-symbol {min-height:0;height:100%}
-  .login-emblem .symbol-control {bottom:2px;right:0}
   .login-form-panel {padding:1.65rem clamp(1rem,5vw,2rem)}
 }

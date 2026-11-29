@@ -1,13 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pause, Play } from 'lucide-react';
 import { NullOriginLogo } from './NullOriginLogo';
 
 export default function Symbol() {
   const container = useRef(null);
   const canvas = useRef(null);
-  const controls = useRef(null);
   const [available, setAvailable] = useState(false);
-  const [paused, setPaused] = useState(false);
 
   useEffect(() => {
     const target = canvas.current;
@@ -38,7 +35,6 @@ export default function Symbol() {
       group.rotation.set(0.1, 0.42, 0);
       scene.add(group);
       let inView = true;
-      let manualPause = reduced.matches;
       let pointer = null;
       let previousTime = 0;
       let animationFrame = 0;
@@ -51,13 +47,13 @@ export default function Symbol() {
         animationFrame = 0;
         const delta = previousTime ? Math.min(now - previousTime, 50) : 0;
         previousTime = now;
-        if (!pointer) group.rotation.y += delta * 0.00015;
-        group.position.y = Math.sin(now * 0.0015) * 0.08;
+        group.rotation.y += delta * (reduced.matches ? 0.00004 : 0.00015);
+        group.position.y = reduced.matches ? 0 : Math.sin(now * 0.0015) * 0.08;
         draw();
         sync();
       }
       function sync() {
-        if (model && inView && !document.hidden && !manualPause && !destroyed) {
+        if (model && inView && !document.hidden && !destroyed) {
           if (!animationFrame) animationFrame = requestAnimationFrame(animate);
         } else {
           cancelAnimationFrame(animationFrame);
@@ -65,13 +61,6 @@ export default function Symbol() {
           previousTime = 0;
         }
       }
-      function toggle(value) {
-        manualPause = value;
-        setPaused(value);
-        sync();
-      }
-      controls.current = toggle;
-      setPaused(manualPause);
       function resize() {
         const width = frame.clientWidth;
         const height = frame.clientHeight;
@@ -87,7 +76,6 @@ export default function Symbol() {
       visibility.observe(frame);
       const events = new AbortController();
       const options = { signal: events.signal };
-      reduced.addEventListener('change', () => toggle(reduced.matches), options);
       document.addEventListener('visibilitychange', sync, options);
       target.addEventListener('webglcontextlost', () => { inView = false; sync(); setAvailable(false); }, options);
       target.addEventListener('pointerdown', (e) => {
@@ -105,7 +93,6 @@ export default function Symbol() {
       target.addEventListener('lostpointercapture', () => { pointer = null; }, options);
       teardown = () => {
         events.abort();
-        controls.current = null;
         cancelAnimationFrame(animationFrame);
         visibility.disconnect();
         resizeObserver.disconnect();
@@ -143,7 +130,5 @@ export default function Symbol() {
   return <div ref={container} className="origin-symbol">
     {!available && <NullOriginLogo className="origin-symbol-fallback" />}
     <canvas ref={canvas} aria-label="Three-dimensional Null Origin symbol" role="img" style={{ opacity: available ? 1 : 0 }} />
-    {available && <button type="button" className="symbol-control" aria-label={paused ? 'Play logo animation' : 'Pause logo animation'}
-      onClick={() => controls.current?.(!paused)}>{paused ? <Play size={14} /> : <Pause size={14} />}</button>}
   </div>;
 }
