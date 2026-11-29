@@ -75,9 +75,15 @@ async function call(path,body){
   const json=await res.json();
   if(!res.ok){
     if(!body&&res.status===404)return null;
-    if(['ALREADY_EXISTS','ABORTED','FAILED_PRECONDITION'].includes(json.error?.status)&&path.endsWith(':commit'))throw new Fault(409,'Concurrent change. Please retry.');
-    console.error('firestore',res.status,json.error?.status);
-    throw new Fault(503,'The database is temporarily unavailable. Please retry.');
+    const error=(Array.isArray(json)?json[0]:json)?.error;
+    if(['ALREADY_EXISTS','ABORTED','FAILED_PRECONDITION'].includes(error?.status)&&path.endsWith(':commit'))throw new Fault(409,'Concurrent change. Please retry.');
+    console.error('firestore',res.status,error?.status);
+    const fault=new Fault(503,'The database is temporarily unavailable. Please retry.');
+    if(error?.status==='FAILED_PRECONDITION'){
+      const link=error.message?.match(/https:\/\/console\.firebase\.google\.com\/[^\s]+/);
+      if(link)fault.indexUrl=link[0];
+    }
+    throw fault;
   }
   return json;
 }

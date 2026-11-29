@@ -48,6 +48,9 @@ async function checkIndex() {
     const list = await request(url);
     const match = (list.indexes || []).find(i => i.queryScope === index.queryScope && fields(i.fields) === fields(index.fields));
     if (match) return match.state;
+    for (const candidate of list.indexes || []) {
+      console.log('Existing attempts index: ' + candidate.queryScope + ' ' + fields(candidate.fields) + ' ' + candidate.state);
+    }
     page = list.nextPageToken;
   } while (page);
   if (!apply) return 'missing';

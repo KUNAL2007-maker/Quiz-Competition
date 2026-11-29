@@ -30,6 +30,7 @@ await Promise.all(checks.map(async ([label, run]) => {
     // Provider responses can contain account details. Report only a status or error code.
     const code = String(error.code || error.status || 'unavailable');
     console.error(label + ' failed (' + (/^[A-Z0-9_]{1,40}$/.test(code) ? code : 'unavailable') + ')');
+    if (error.indexUrl) console.error('Index setup: ' + error.indexUrl);
     process.exitCode = 1;
   }
 }));
