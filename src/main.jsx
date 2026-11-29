@@ -2,12 +2,13 @@ import React,{Suspense,lazy,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {BrowserRouter,Link,Navigate,Route,Routes} from 'react-router-dom';
 import {AccountProvider,Profile,Login,EmailAction} from './account';
-import {EventsProvider,Competitions,Leaderboard,Admin} from './events';
+import {EventsProvider,Competitions,Leaderboard} from './events';
 import Shell from './Shell';
 import Home from './Home';
 import Info from './Info';
 import Quiz from './Quiz';
 import './forms.css';
+const Admin=lazy(()=>import('./Admin'));
 const Certificates=lazy(()=>import('./Certificates'));
 const Verify=lazy(()=>import('./Verify'));
 function Settings(){

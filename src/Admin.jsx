@@ -1,0 +1,148 @@
+import React, {useRef, useState} from 'react';
+import {Link} from 'react-router-dom';
+import {useAccount} from './account';
+import {api} from './client';
+import {useEvents} from './events';
+import {blankQuestion, readQuestions, readyQuestions} from './adminQuestions';
+import './admin.css';
+
+const makeRow = (q = blankQuestion()) => ({...q, key: crypto.randomUUID()});
+const letter = i => String.fromCharCode(65 + i);
+
+function Question({question, number, update, remove}) {
+  const {text, options, correctIndex, key} = question;
+  return <fieldset className="admin-question">
+    <legend>Question {number}</legend>
+    <label>Question text<textarea rows="2" maxLength="1200" value={text}
+      onChange={e => update({text: e.target.value})}/></label>
+    <div className="admin-options">{options.map((option, i) =>
+      <label key={i}>Option {letter(i)}<input maxLength="300" value={option}
+        onChange={e => update({options: options.map((value, j) => i === j ? e.target.value : value)})}/></label>
+    )}</div>
+    <div className="admin-question-footer">
+      <label>Correct answer<select value={correctIndex ?? ''}
+        onChange={e => update({correctIndex: e.target.value === '' ? null : Number(e.target.value)})}>
+        <option value="">Choose an option</option>
+        {options.map((_, i) => <option key={i} value={i}>Option {letter(i)}</option>)}
+      </select></label>
+      <button type="button" aria-label={'Remove question ' + number} onClick={() => remove(key)}>Remove question</button>
+    </div>
+  </fieldset>;
+}
+
+export default function Admin() {
+  const {admin, user, loading} = useAccount();
+  const {onPublished} = useEvents();
+  const [mode, setMode] = useState('open');
+  const [source, setSource] = useState('manual');
+  const [rows, setRows] = useState(() => [makeRow()]);
+  const [json, setJson] = useState('');
+  const [emails, setEmails] = useState('');
+  const [error, setError] = useState('');
+  const [published, setPublished] = useState(null);
+  const [busy, setBusy] = useState('');
+  const pending = useRef(false);
+  const submission = useRef(null);
+
+  if (loading) return <p>Checking access.</p>;
+  if (!admin) return <section className="page"><h1>Admin console</h1><p>Administrator sign-in required.</p>{!user && <Link to="/login">Sign in</Link>}</section>;
+
+  function switchSource(next) {
+    if (source === next) return;
+    try {
+      if (next === 'manual') setRows((json.trim() ? readQuestions(json) : []).map(q => makeRow(q)));
+      else setJson(JSON.stringify(rows.map(({text, options, correctIndex}) => ({text, options, correctIndex})), null, 2));
+      setError('');
+      setSource(next);
+    } catch (err) { setError(err.message); }
+  }
+
+  async function readFile(input, kind) {
+    const file = input.files[0];
+    if (!file || pending.current) return;
+    const isQuiz = kind === 'questions';
+    const setDraft = isQuiz ? setJson : setEmails;
+    pending.current = true;
+    setBusy('Reading file…');
+    setError('');
+    setDraft('');
+    try {
+      if (file.size > (isQuiz ? 450000 : 250000)) throw Error(isQuiz ? 'Choose a question file up to 450 KB.' : 'Choose an email list up to 250 KB.');
+      const contents = await file.text();
+      setDraft(contents);
+      if (isQuiz) readQuestions(contents);
+    } catch (err) { setError(err.message); }
+    finally { input.value = ''; pending.current = false; setBusy(''); }
+  }
+
+  async function publish(e) {
+    e.preventDefault();
+    if (pending.current) return;
+    const form = e.currentTarget;
+    const fields = new FormData(form);
+    pending.current = true;
+    setBusy('Publishing…');
+    setError('');
+    setPublished(null);
+    try {
+      const questions = readyQuestions(source === 'manual' ? rows : readQuestions(json));
+      const opens = new Date(fields.get('opens')).getTime();
+      const closes = new Date(fields.get('closes')).getTime();
+      if (!(opens < closes)) throw Error('Last entry must be later than the opening time.');
+      const body = {title: fields.get('title'), description: fields.get('description'), opens, closes, mode,
+        seconds: Number(fields.get('seconds')), questions, emails: mode === 'paid' ? emails.split(/[\s,;]+/).filter(Boolean) : []};
+      const snapshot = JSON.stringify(body);
+      if (submission.current?.snapshot !== snapshot) submission.current = {snapshot, requestId: crypto.randomUUID()};
+      const {event} = await api('/admin/events', {...body, requestId: submission.current.requestId});
+      onPublished(event);
+      setPublished(event);
+      submission.current = null;
+      form.reset();
+      setRows([makeRow()]); setJson(''); setSource('manual'); setEmails(''); setMode('open');
+      window.scrollTo({top: 0, behavior: 'instant'});
+    } catch (err) { setError(err.message); }
+    finally { pending.current = false; setBusy(''); }
+  }
+
+  return <section className="page narrow admin-page">
+    <p className="eyebrow">Tournament operations</p><h1>Admin console</h1>
+    {published && <div className="panel stack" role="status"><h2>{published.title} published</h2>
+      <p>{published.count} {published.count === 1 ? 'question' : 'questions'} · {published.seconds} seconds each</p>
+      <Link to={'/quiz/' + published.id}>View competition</Link></div>}
+    <form onSubmit={publish}><fieldset className="admin-form stack" disabled={!!busy}>
+      <section className="panel stack"><h2>Competition details</h2>
+        <label>Competition title<input required name="title" maxLength="120"/></label>
+        <label>Description<textarea name="description" maxLength="1500"/></label>
+        <label>Entry type<select value={mode} onChange={e => setMode(e.target.value)}>
+          <option value="open">Open competition</option><option value="paid">Paid · invitation list</option><option value="practice">Practice · unlimited retakes</option>
+        </select></label>
+        {mode === 'paid' && <><label>Paid entry list (CSV or TXT)<input type="file" accept=".csv,.txt" onChange={e => readFile(e.currentTarget, 'emails')}/></label>
+          <label>Allowed emails<textarea value={emails} required rows="4" onChange={e => setEmails(e.target.value)} placeholder="One per line, or comma-separated"/></label></>}
+        <div className="form-split"><label>Entry opens<input type="datetime-local" name="opens" required/></label>
+          <label>Last entry<input type="datetime-local" name="closes" required/></label></div>
+        <small>Times use your current time zone ({Intl.DateTimeFormat().resolvedOptions().timeZone}).</small>
+        <label>Seconds per question<input type="number" name="seconds" min="5" max="300" defaultValue="30" required/></label>
+      </section>
+      <section className="panel stack"><h2>Questions</h2>
+        <div className="actions" role="group" aria-label="Question entry method">
+          <button type="button" aria-pressed={source === 'manual'} onClick={() => switchSource('manual')}>Manual entry</button>
+          <button type="button" aria-pressed={source === 'json'} onClick={() => switchSource('json')}>JSON import</button>
+        </div>
+        {source === 'manual' ? <>
+          {rows.map((q, i) => <Question key={q.key} number={i + 1} question={q}
+            update={patch => setRows(current => current.map(row => row.key === q.key ? {...row, ...patch} : row))}
+            remove={key => setRows(current => current.filter(row => row.key !== key))}/>)}
+          <div className="actions spread"><button type="button" disabled={rows.length >= 100} onClick={() => setRows(current => [...current, makeRow()])}>Add question</button>
+            <small>{rows.length} / 100 questions</small></div>
+        </> : <>
+          <label>Question file (JSON)<input type="file" accept=".json,application/json" onChange={e => readFile(e.currentTarget, 'questions')}/></label>
+          <label>Question list<textarea rows="9" value={json} spellCheck={false} onChange={e => setJson(e.target.value)}/></label>
+          <small>Upload or paste an array with text, options and correctIndex for each question. Use 0 for option A. Switch to manual entry to review or edit your import.</small>
+        </>}
+        <p>Check the schedule and correct answers before publishing. Publishing locks the question set.</p>
+        {error && <p className="notice" role="alert">{error}</p>}
+        <button type="submit" className="btn">{busy || 'Publish competition'}</button>
+      </section>
+    </fieldset></form>
+  </section>;
+}

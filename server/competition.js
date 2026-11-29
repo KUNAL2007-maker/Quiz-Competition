@@ -10,9 +10,19 @@ export async function deck(id){
   if(decks.size>=16)decks.delete(decks.keys().next().value);
   decks.set(id,e);return e;
 }
-export async function publish(event){
-  const e={...event,id:randomUUID()};
-  await db.write([{path:'events/'+e.id,data:publicEvent(e)},{path:'decks/'+e.id,data:e}]);return publicEvent(e);
+export async function publish(event,requestId){
+  if(requestId!==undefined)requireThat(typeof requestId==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestId),400,'Invalid publication request.');
+  const e={...event,id:requestId||randomUUID()};
+  if(requestId)e.publishHash=digest(event);
+  const summary=publicEvent(e);
+  try{
+    await db.write([{path:'events/'+e.id,data:summary},{path:'decks/'+e.id,data:e}]);
+  }catch(error){
+    if(!requestId||error.status!==409)throw error;
+    const existing=await db.get('decks/'+e.id);
+    requireThat(existing?.data.publishHash===e.publishHash,409,'The competition changed. Review the questions and publish again.');
+  }
+  return summary;
 }
 export const attemptId=(eventId,uid)=>digest('attempt',eventId,uid);
 export async function play(e,u,b,now=Date.now()){

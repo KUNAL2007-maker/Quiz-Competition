@@ -1,0 +1,7 @@
+.admin-form { padding: 0; margin: 0; border: 0; }
+.admin-page [aria-pressed="true"] { background: #27331b; border-color: #8dc63f; color: #caf294; }
+.admin-question { display: grid; gap: 1rem; margin: 0; border: 1px solid #414337; border-radius: 8px; padding: 1rem; }
+.admin-question legend { padding: 0 .4rem; margin: 0; color: #cbe9a9; font-size: 1rem; }
+.admin-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: .8rem; }
+.admin-question-footer { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; justify-content: space-between; }
+.admin-page .notice[role="alert"] { border-color: #eda786; }

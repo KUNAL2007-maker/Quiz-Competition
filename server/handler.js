@@ -21,7 +21,7 @@ export async function dispatch(method,path,b,user,ip){
   if(key==='me'&&get)return {admin:user.admin,profile:(await db.get('profiles/'+digest(user.uid)))?.data||null};
   if(key==='profile'&&post){const data=profileData(b,user.uid);await mutate('profiles/'+digest(user.uid),()=>data);return {profile:data}}
   if(key==='mail'&&post&&['link','confirm'].includes(id)){await mailRoute(id,b,user,ip);return {ok:true}}
-  if(key==='admin'&&post&&id==='events'){requireThat(user.admin,403,'Administrator access required.');return {event:await publish(eventData(b))}}
+  if(key==='admin'&&post&&id==='events'){requireThat(user.admin,403,'Administrator access required.');return {event:await publish(eventData(b),b.requestId)}}
   if(key==='certificates'&&get)return {certificates:await certificates(user)};
   if(key==='quiz'&&id){
     const e=await deck(id);
