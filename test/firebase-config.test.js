@@ -1,7 +1,20 @@
 import assert from 'node:assert/strict';
-import {generateKeyPairSync} from 'node:crypto';
+import {createHash,generateKeyPairSync} from 'node:crypto';
 import test from 'node:test';
-import {readSigningKey} from '../server/cloud.js';
+import {isQuizHost,readSigningKey} from '../server/cloud.js';
+import {profileData} from '../server/domain.js';
+
+test('only the configured verified identity can host', () => {
+  const email = 'host@example.invalid';
+  const expected = createHash('sha256').update(email).digest('hex');
+  const claims = {email: email.toUpperCase(), email_verified: true, firebase: {sign_in_provider: 'google.com'}};
+  assert.equal(isQuizHost(claims, expected), true);
+  assert.equal(isQuizHost({...claims, firebase: {sign_in_provider: 'password'}}, expected), true);
+  assert.equal(isQuizHost({...claims, email_verified: false}, expected), false);
+  assert.equal(isQuizHost({...claims, email: 'contact@nullorigin.live'}, expected), false);
+  assert.equal(isQuizHost(claims, ''), false);
+  assert.throws(() => profileData({fullName: email, username: 'Host', phone: '9123456780'}, 'u'), /public contact/);
+});
 
 test('Firebase accepts dashboard and JSON representations of the same signing key', () => {
   const {privateKey} = generateKeyPairSync('rsa', {modulusLength: 2048});

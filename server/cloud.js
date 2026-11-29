@@ -1,5 +1,5 @@
 import {GoogleAuth,OAuth2Client} from 'google-auth-library';
-import {createPrivateKey} from 'node:crypto';
+import {createHash,createPrivateKey} from 'node:crypto';
 import {Fault,requireThat} from './domain.js';
 export const project=()=>process.env.FIREBASE_PROJECT_ID;
 let auth,certs,certsUntil=0;
@@ -32,6 +32,11 @@ export async function token(){
   auth??=new GoogleAuth({credentials:{client_email:process.env.FIREBASE_CLIENT_EMAIL.trim().replace(/^"|"[,]?$/g,''),private_key:readSigningKey(process.env.FIREBASE_PRIVATE_KEY)},scopes:['https://www.googleapis.com/auth/cloud-platform','https://www.googleapis.com/auth/identitytoolkit']});
   return auth.getAccessToken();
 }
+export function isQuizHost(claims, expected = process.env.HOST_EMAIL_SHA256) {
+  if (!expected || claims.email_verified !== true || typeof claims.email !== 'string') return false;
+  if (!['google.com', 'password'].includes(claims.firebase?.sign_in_provider)) return false;
+  return createHash('sha256').update(claims.email.trim().toLowerCase()).digest('hex') === expected;
+}
 export async function identify(req){
   const raw=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
   if(!raw)return null;
@@ -47,7 +52,7 @@ export async function identify(req){
     const ticket=await verifier.verifySignedJwtWithCertsAsync(raw,certs,project(),['https://securetoken.google.com/'+project()]);
     const p=ticket.getPayload();
     if(!p.sub||!p.email||!p.auth_time||p.auth_time>Date.now()/1000+60)throw Error();
-    return {uid:p.sub,email:p.email,verified:p.email_verified===true,admin:p.email_verified===true&&((process.env.ADMIN_UIDS||'').split(',').map(s=>s.trim()).includes(p.sub)),authTime:p.auth_time,raw};
+    return {uid:p.sub,email:p.email,verified:p.email_verified===true,admin:isQuizHost(p),authTime:p.auth_time,raw};
   }catch{throw new Fault(401,'Your sign-in expired. Please sign in again.')}
 }
 const root=()=>'projects/'+project()+'/databases/(default)/documents';

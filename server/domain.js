@@ -6,9 +6,14 @@ export function requireThat(ok,status,message){if(!ok)throw new Fault(status,mes
 export const digest=(...parts)=>createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 export const emailKey=email=>String(email||'').trim().toLowerCase();
 export const idOK=id=>/^[a-zA-Z0-9_-]{1,96}$/.test(id||'');
+function publicText(text) {
+  const addresses = text.match(/[\p{L}\p{N}._%+'-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}/gu) || [];
+  requireThat(addresses.every(address => address.toLowerCase() === 'contact@nullorigin.live'),400,'Use contact@nullorigin.live for public contact details.');
+  return text;
+}
 function field(value,max,label){
   requireThat(typeof value==='string' && value.trim().length>0 && value.trim().length<=max,400,'Check '+label+'.');
-  return value.trim();
+  return publicText(value.trim());
 }
 export function profileData(body,uid){
   const fullName=field(body.fullName,90,'your full name');
@@ -20,7 +25,7 @@ export function profileData(body,uid){
 }
 export function eventData(b){
   const title=field(b.title,120,'the event title');
-  const description=String(b.description||'').trim().slice(0,1500);
+  const description=publicText(String(b.description||'').trim().slice(0,1500));
   requireThat(['open','paid','practice'].includes(b.mode),400,'Choose the event type.');
   const {opens,closes,seconds}=b;
   requireThat(Number.isSafeInteger(opens)&&Number.isSafeInteger(closes)&&opens<closes,400,'Choose a valid entry window.');

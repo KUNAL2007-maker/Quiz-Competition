@@ -81,7 +81,7 @@ export default function Shell() {
       <main id="origin-main" tabIndex="-1" className="origin-main"><Outlet /></main>
       <footer className="origin-footer">
         <Link to="/" className="origin-brand"><NullOriginLogo />NULL ORIGIN</Link>
-        <nav aria-label="Footer"><Link to="/about">About Us</Link><Link to="/privacy">Privacy Policy</Link><Link to="/terms">Terms & Conditions</Link><a href="mailto:contact@nullorigin.live">Support</a></nav>
+        <nav aria-label="Footer"><Link to="/about">About Us</Link><Link to="/privacy">Privacy Policy</Link><Link to="/terms">Terms & Conditions</Link><a href="mailto:contact@nullorigin.live">contact@nullorigin.live</a></nav>
         <small>© {new Date().getFullYear()} Null Origin</small>
       </footer>
     </div>

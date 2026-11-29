@@ -12,7 +12,7 @@ Use Node 22.12 or later. Run `npm ci`, copy `.env.example` to `.env.local`, fill
 2. Enable Google and Email/Password in Authentication and add your app domains to Authorized domains. Set the support email and configure the consent screen for the new project.
 3. Deploy the included Firestore rules and indexes with `firebase deploy --only firestore:rules,firestore:indexes --project YOUR_NEW_PROJECT`. Wait for the attempts index to finish building. Client database reads and writes are denied. The server uses IAM.
 4. Create a dedicated server service account with the necessary Firebase Authentication Admin and Cloud Datastore User access in this project. Put its client email and private key in server environment variables. The private key accepts escaped newlines. Never assign a VITE_ prefix to a secret.
-5. Sign in to the app, verify your address, then copy your UID from the new project's Authentication user list into ADMIN_UIDS. Comma-separate additional operator UIDs. Redeploy after changing Vercel environment settings.
+5. Set HOST_EMAIL_SHA256 as a sensitive production variable containing the SHA-256 hex digest of the single host's trimmed, lowercase sign-in email. The server checks the verified Firebase identity on every administrative request. Redeploy after changing the host.
 
 ## Send branded email
 
