@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Link,Navigate,useParams} from 'react-router-dom';
 import {useAccount,Msg} from './account';
-import {eventPhase} from './eventVisibility.js';
+import {rankingPhase} from '../shared/results.js';
 import {useEvents} from './events';
 import {api,date,duration} from './client';
 import {Layers, ShieldAlert, Timer} from 'lucide-react';
@@ -63,7 +63,7 @@ function Attempt({id}){
  <button className="btn bottom" disabled={busy||option===null||now>=state.expires} onClick={answer}>{busy?'Saving…':state.index+1===e.count?'Submit Quiz':'Next'}</button></div>:
  state?<div className="panel stack"><h2>{state.status==='completed'?'Quiz complete':state.status==='disqualified'?'Disqualified':'Attempt abandoned'}</h2>
  {state.status==='completed'?<><p className="score">{state.score} / {e.count}</p><p>Total time · {duration(state.elapsed)}</p><p>Your submission is saved.</p><button onClick={async()=>{try{const r=await api(path+'/review');setReview(r.questions);setMsg('')}catch(err){setMsg(err.message)}}}>View answer review</button>{review?.map((q,i)=><div className="review" key={i}><strong>{i+1}. {q.text}</strong><p>Your answer · {q.options[q.chosenIndex]||'Not answered'}</p><p>Correct answer · {q.options[q.correctIndex]}</p></div>)}</>:<p>This attempt is closed and does not qualify for standings or certificates.</p>}
- {e.mode==='practice'?<button onClick={()=>start(true)} disabled={busy}>Practice again</button>:eventPhase(e,directoryNow)==='closed'?<Link className="btn" to="/competitions?view=history">Competition history</Link>:<Link className="btn" to={'/leaderboard/'+id}>View live rankings</Link>}</div>:
+ {e.mode==='practice'?<button onClick={()=>start(true)} disabled={busy}>Practice again</button>:rankingPhase(e,directoryNow)==='final'?<Link className="btn" to="/competitions?view=history">Competition history</Link>:<Link className="btn" to={'/leaderboard/'+id}>View live rankings</Link>}</div>:
  <div className="briefing panel stack"><h2>Before you start</h2>
  <div className="briefing-stats"><span><Layers aria-hidden="true"/>{e.count} questions</span><span><Timer aria-hidden="true"/>{e.seconds}s per question</span></div>
  <p>Choose an answer and tap Next. When time runs out, the quiz moves on.</p>

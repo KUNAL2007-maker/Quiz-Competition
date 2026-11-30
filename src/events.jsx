@@ -4,7 +4,8 @@ import {api,date,duration} from './client';
 import {useAccount,Msg} from './account';
 import {ArrowRight, ChevronDown, CalendarDays, Clock3, Flag, Layers, Medal, Timer, Trophy} from 'lucide-react';
 import ArenaHeader from './ArenaHeader';
-import {directoryEvents,eventPhase,liveCompetitions,nextBoundary} from './eventVisibility.js';
+import {directoryEvents,eventPhase,visibleRankings,nextBoundary} from './eventVisibility.js';
+import {rankingPhase,resultsReleaseAt} from '../shared/results.js';
 const Events=createContext(null);
 export const useEvents=()=>useContext(Events);
 export function EventsProvider({children}){
@@ -12,6 +13,7 @@ export function EventsProvider({children}){
  const needsEvents=!!user || /^\/(leaderboard|standings)(\/|$)/.test(pathname);
  const [state,set]=useState({events:[],loading:true,error:''});
  const recentlyPublished=useRef(new Map());
+ const serverOffset=useRef(0);
  const sorted=events=>events.sort((a,b)=>b.opens-a.opens);
  const onPublished=event=>{
    recentlyPublished.current.set(event.id,event);
@@ -20,16 +22,17 @@ export function EventsProvider({children}){
  const onRemoved=id=>{recentlyPublished.current.delete(id);set(s=>({...s,events:s.events.filter(e=>e.id!==id)}))};
  const refresh=useCallback(async()=>{try{
    const r=await api('/events');
+   if(Number.isFinite(r.serverNow))serverOffset.current=r.serverNow-Date.now();
    for(const event of r.events)recentlyPublished.current.delete(event.id);
    set({events:sorted([...r.events,...recentlyPublished.current.values()]),error:'',loading:false});
  }catch(e){set(s=>({...s,error:e.message,loading:false}))}},[]);
  useEffect(()=>{if(!needsEvents)return;refresh();const tick=()=>{if(document.visibilityState==='visible')refresh()};const id=setInterval(tick,60000);return()=>clearInterval(id)},[refresh,needsEvents]);
  const [,setClock]=useState(0);
- const now=Date.now(), boundary=nextBoundary(state.events,now);
+ const now=Date.now()+serverOffset.current, boundary=nextBoundary(state.events,now);
  useEffect(()=>{
    const update=()=>setClock(n=>n+1);
    const onVisible=()=>{if(!document.hidden)update()};
-   const timer=Number.isFinite(boundary)?setTimeout(update,Math.max(0,Math.min(2147483647,boundary-Date.now()))):null;
+   const timer=Number.isFinite(boundary)?setTimeout(update,Math.max(0,Math.min(2147483647,boundary-Date.now()-serverOffset.current))):null;
    document.addEventListener('visibilitychange',onVisible);
    window.addEventListener('pageshow',update);
    return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',onVisible);window.removeEventListener('pageshow',update)};
@@ -39,15 +42,16 @@ export function EventsProvider({children}){
 const statusLabel = {open:'Open now', upcoming:'Upcoming', closed:'Ended'};
 const entryLabel = {open:'Open entry', paid:'Invitation only', practice:'Practice'};
 
-function EventCard({event, status}) {
+function EventCard({event, status, now}) {
   const live = status === 'open';
+  const provisional = rankingPhase(event,now)==='provisional';
   return <article className={'arena-ticket ' + (live ? 'ticket-live' : '')}>
     <div className="ticket-meta"><span className={'event-phase phase-' + status}>{statusLabel[status]}</span>{status !== 'closed' && <span>{entryLabel[event.mode]}</span>}</div>
     <h2>{event.title}</h2>{event.description && <p>{event.description}</p>}
     <div className="ticket-specs"><span><Layers/>{event.count} questions</span><span><Timer/>{event.seconds}s each</span></div>
     <dl className="ticket-dates"><div><dt>Opens</dt><dd>{date(event.opens)}</dd></div><div><dt>Entry closes</dt><dd>{date(event.closes)}</dd></div></dl>
     <div className="ticket-actions">{status !== 'closed' && <Link className="btn" to={'/quiz/'+event.id}>{live?'Enter quiz':'View details'} <ArrowRight/></Link>}
-      {event.mode !== 'practice' && status === 'closed' && <Link className="btn" to={'/standings/'+event.id}><Trophy/>Final standings</Link>}
+      {event.mode !== 'practice' && status === 'closed' && <Link className="btn" to={(provisional?'/leaderboard/':'/standings/')+event.id}><Trophy/>{provisional?'Live rankings':'Final standings'}</Link>}
       {event.mode !== 'practice' && live && <Link className="arena-text-link" to={'/leaderboard/'+event.id}><Trophy/>Live rankings</Link>}</div>
   </article>;
 }
@@ -69,7 +73,7 @@ export function Competitions() {
     {loading ? <p role="status">Loading competitions…</p> : events.length ? <>
       <div className="arena-filters" role="group" aria-label="Filter competitions">{Object.entries(filters).map(([key,label]) =>
         <button key={key} type="button" aria-pressed={key===filter} onClick={()=>setParams(key==='current'?{}:{view:key})}>{label}</button>)}</div>
-      {matching.length ? <div className="arena-grid">{matching.map(e=><EventCard key={e.id} event={e} status={eventPhase(e,now)}/>)}</div> :
+      {matching.length ? <div className="arena-grid">{matching.map(e=><EventCard key={e.id} event={e} now={now} status={eventPhase(e,now)}/>)}</div> :
         <EmptyState icon={CalendarDays} title="No matching competitions">Choose another filter to see more events.</EmptyState>}
     </> : !error && <EmptyState icon={CalendarDays} title="No competitions scheduled">Upcoming quizzes will appear here.</EmptyState>}
   </section>;
@@ -83,7 +87,7 @@ function CompetitionBoard({event,finalView=false}) {
       if(pending)return;
       pending=true;
       try{
-        const data=await api('/board/'+event.id);
+        const data=await api('/board/'+event.id+(finalView?'/final':'/live'));
         if(active){setResult(data);setError('');if(data.final)clearInterval(timer);}
       }catch(err){if(active)setError(err.message);}
       finally{pending=false;}
@@ -91,7 +95,7 @@ function CompetitionBoard({event,finalView=false}) {
     timer=setInterval(()=>{if(document.visibilityState==='visible')refresh();},30000);
     refresh();
     return ()=>{active=false;clearInterval(timer);};
-  },[event.id,retry]);
+  },[event.id,finalView,retry]);
   const pendingFinal=finalView && result && !result.final;
   const list=pendingFinal?[]:result?.rows||[], pages=Math.max(1,Math.ceil(list.length/25)), current=Math.min(page,pages-1);
   return <section className="arena-board" aria-labelledby="board-title">
@@ -115,14 +119,15 @@ function DirectoryError({error,refresh}) {
 
 export function Leaderboard() {
   const {id}=useParams(), navigate=useNavigate(), {events,now,loading,error,refresh}=useEvents();
-  const live=liveCompetitions(events,now);
+  const live=visibleRankings(events,now);
   const selected=id?live.find(event=>event.id===id):live[0];
   if(id && !loading && !error && !selected) return <Navigate to="/leaderboard" replace/>;
-  return <section className="page arena-page"><ArenaHeader title="Live Rankings" icon={Trophy}>Follow the scores while a competition is open.</ArenaHeader>
+  return <section className="page arena-page"><ArenaHeader title="Live Rankings" icon={Trophy}>Follow competition scores as participants finish.</ArenaHeader>
     {live.length>1 && <div className="ranking-filter"><label htmlFor="ranking-event">Competition</label><span className="ranking-select"><select id="ranking-event" value={selected?.id||''} onChange={e=>navigate('/leaderboard/'+e.target.value)}>
       {live.map(e=><option key={e.id} value={e.id}>{e.title}</option>)}
     </select><ChevronDown aria-hidden="true" size={15}/></span></div>}
     <DirectoryError error={error} refresh={refresh}/>
+    {selected && rankingPhase(selected,now)==='provisional' && <p className="board-notice">Entry has closed. Final standings and certificates open on {date(resultsReleaseAt(selected))}.</p>}
     {selected?<CompetitionBoard key={selected.id} event={selected}/> : loading?<p role="status">Loading competitions.</p> : !error &&
       <EmptyState icon={Clock3} title="No live competition">Rankings will appear when the next competition opens.</EmptyState>}
   </section>;
@@ -131,7 +136,7 @@ export function Leaderboard() {
 export function FinalStandings() {
   const {id}=useParams(), {events,now,loading,error,refresh}=useEvents();
   const event=events.find(e=>e.id===id && e.mode!=='practice');
-  if(event && eventPhase(event,now)==='open') return <Navigate to={'/leaderboard/'+id} replace/>;
+  if(event && ['live','provisional'].includes(rankingPhase(event,now))) return <Navigate to={'/leaderboard/'+id} replace/>;
   return <section className="page arena-page"><ArenaHeader title="Final Standings" icon={Trophy}>Competition results and final placings.</ArenaHeader>
     <Link className="arena-text-link" to="/competitions?view=history">Competition history</Link>
     <DirectoryError error={error} refresh={refresh}/>

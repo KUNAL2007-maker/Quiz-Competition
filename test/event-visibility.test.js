@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {directoryEvents,eventPhase,liveCompetitions,nextBoundary} from '../src/eventVisibility.js';
+import {directoryEvents,eventPhase,liveCompetitions,nextBoundary,visibleRankings} from '../src/eventVisibility.js';
+import {rankingPhase,resultsReleaseAt} from '../shared/results.js';
 import {archiveDirectory} from '../server/archive.js';
 
 const event = {id:'quiz',mode:'open',opens:100,closes:200,count:20,seconds:30};
@@ -28,5 +29,20 @@ test('only currently running official events appear in live selectors',()=>{
   assert.equal(nextBoundary(events,99),100);
   assert.equal(nextBoundary(events,150),200);
   assert.equal(nextBoundary(events,200),300);
-  assert.equal(nextBoundary(events,400),Infinity);
+  assert.equal(nextBoundary(events,400),resultsReleaseAt(stopped));
+  assert.equal(nextBoundary(events,resultsReleaseAt(scheduled)),Infinity);
+});
+
+test('each closed competition has its own twelve-hour window; open competitions take priority',()=>{
+  const later={...event,id:'evening',opens:250,closes:300};
+  const events=[event,later];
+  const release=resultsReleaseAt(event);
+  assert.equal(release,event.closes+12*60*60*1000);
+  assert.deepEqual(visibleRankings(events,250),[later,event]);
+  assert.deepEqual(visibleRankings(events,release-1),[later,event]);
+  assert.deepEqual(visibleRankings(events,release),[later]);
+  assert.deepEqual(visibleRankings(events,resultsReleaseAt(later)),[]);
+  assert.equal(rankingPhase(event,release-1),'provisional');
+  assert.equal(rankingPhase(event,release),'final');
+  assert.equal(rankingPhase({...event,mode:'practice'},release),'unavailable');
 });

@@ -95,6 +95,7 @@ async function call(path,body){
   return json;
 }
 export const db={
+  documentName:path=>root()+'/'+path,
   async get(path){const doc=await call(root()+'/'+path);return doc?{data:unpack(doc.fields),version:doc.updateTime}:null},
   async write(changes,transaction){
     const writes=changes.map(({path,data,version,remove})=>remove?{delete:root()+'/'+path,currentDocument:{updateTime:version}}:({update:{name:root()+'/'+path,fields:fields(data)},currentDocument:version?{updateTime:version}:{exists:false},...(path.startsWith('attempts/')&&data.status==='completed'?{updateTransforms:[{fieldPath:'publishedAt',setToServerValue:'REQUEST_TIME'}]}:{})}));
@@ -116,9 +117,10 @@ export const db={
       }
     }
   },
-  async query(collection,filters=[],order=[],limit=500,select){
+  async query(collection,filters=[],order=[],limit=500,select,after){
     const where=filters.map(([key,op,value])=>({fieldFilter:{field:{fieldPath:key},op,value:encode(value)}}));
     const query={from:[{collectionId:collection}],limit};
+    if(after)query.startAt={values:after,before:false};
     if(where.length)query.where=where.length===1?where[0]:{compositeFilter:{op:'AND',filters:where}};
     if(order.length)query.orderBy=order.map(([fieldPath,direction])=>({field:{fieldPath},direction}));
     if(select)query.select={fields:select.map(fieldPath=>({fieldPath}))};

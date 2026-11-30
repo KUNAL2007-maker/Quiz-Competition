@@ -4,6 +4,7 @@ import {deck,play,publish,board,standings,certificates,verify,stage,attemptId} f
 import {archiveDirectory,archiveSummary,archivedEvent,archivedBoard,verifyHistorical} from './archive.js';
 import {manage} from './manage.js';
 import {mailRoute} from './mail.js';
+import {rankingPhase,resultsReleaseAt} from '../shared/results.js';
 async function parse(req){
   if(req.body!==undefined){const s=typeof req.body==='string'?req.body:JSON.stringify(req.body);requireThat(Buffer.byteLength(s)<600000,413,'Upload is too large.');return JSON.parse(s)}
   const chunks=[];let len=0;
@@ -14,7 +15,18 @@ export async function dispatch(method,path,b,user,ip){
   const [key,id,op]=path.split('/').filter(Boolean);
   const get=method==='GET',post=method==='POST';
   if(key==='events'&&get&&!id)return {events:[...await db.query('events',[],[['opens','DESCENDING']],500),...archiveDirectory()].sort((a,b)=>b.opens-a.opens)};
-  if(key==='board'&&get){const archive=archivedEvent(id);if(archive)return archivedBoard(archive);const e=await deck(id);const s=await board(e);return {rows:standings(s),final:s.final,updatedAt:s.checked}}
+  if(key==='board'&&get){
+    const archive=archivedEvent(id),e=archive?archiveSummary(archive):await deck(id);
+    const phase=rankingPhase(e,Date.now());
+    requireThat(!e.deleted && phase!=='unavailable' && phase!=='upcoming',404,'Rankings unavailable.');
+    requireThat(!op || op==='live' || op==='final',404,'Rankings unavailable.');
+    requireThat(op!=='live' || phase!=='final',404,'Live rankings have ended.');
+    requireThat(op!=='final' || phase==='final',409,'Final standings are not available yet.');
+    if(archive)return archivedBoard(archive);
+    const s=await board(e);
+    requireThat(op!=='live' || Date.now()<resultsReleaseAt(e),404,'Live rankings have ended.');
+    return {rows:op==='final'&&!s.final?[]:standings(s),final:s.final,releaseAt:resultsReleaseAt(e),updatedAt:s.checked};
+  }
   if(key==='verify'&&get)return /^NO26-/i.test(id)?verifyHistorical(id):verify(id);
   if(key==='mail'&&id==='reset'&&post){await mailRoute(id,b,null,ip);return {ok:true}}
   requireThat(user,401,'Sign in to continue.');
@@ -50,7 +62,11 @@ export default async function handler(req,res){
     requireThat(b&&typeof b==='object'&&!Array.isArray(b),400,'Invalid request data.');
     const user=pub?null:await identify(req);
     const result=await dispatch(req.method,route,b,user,req.headers['x-vercel-forwarded-for']||req.socket?.remoteAddress||'unknown');
-    if(pub)res.setHeader('Cache-Control','public, max-age=0, s-maxage='+(result.final?3600:route==='events'?10:15));
+    if(pub){
+      const ttl=result.final?3600:route==='events'?10:15;
+      const remaining=result.releaseAt?Math.max(0,Math.floor((result.releaseAt-Date.now())/1000)):ttl;
+      res.setHeader('Cache-Control','public, max-age=0, s-maxage='+(result.final?ttl:Math.min(ttl,remaining)));
+    }
     res.statusCode=200;res.end(JSON.stringify({...result,serverNow:Date.now()}));
   }catch(err){res.statusCode=err.status||503;if(!err.status)console.error('api failure',err.code||err.name);res.end(JSON.stringify({error:err.status?err.message:'Temporarily unavailable. Please try again.'}))}
 }

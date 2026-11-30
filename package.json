@@ -7,7 +7,6 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "prebuild": "node scripts/remove-november-test-events.js",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",

@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {db,mutate} from './cloud.js';
+import {rankingPhase,resultsReleaseAt} from '../shared/results.js';
 import {requireThat,Fault,digest,emailKey,idOK,publicEvent,startAttempt,act,view,ranked} from './domain.js';
 export async function deck(id){
   requireThat(idOK(id),400,'Invalid competition.');
@@ -71,7 +72,7 @@ export async function stage(e,now=Date.now()){
   }
   return false;
 }
-export async function board(e){
+async function scoreSnapshot(e){
   if(e.mode==='practice')return {rows:[],final:false};
   const path='boards/'+e.id;
   const saved=await db.get(path);
@@ -82,27 +83,37 @@ export async function board(e){
   // Firestore commit timestamps advance when completed attempts are first persisted.
   const filters=[['eventId','EQUAL',e.id],['status','EQUAL','completed']];
   if(saved?.data.cursor)filters.push(['publishedAt','GREATER_THAN_OR_EQUAL',{timestamp:saved.data.cursor}]);
-  const changes=await db.query('attempts',filters,[['publishedAt','ASCENDING']],1000,['username','score','elapsed','publishedAt']);
   let cursor=saved?.data.cursor||null;
-  for(const row of changes){records[row._id]={username:row.username,score:row.score,elapsed:row.elapsed};cursor=row.publishedAt}
+  let after;
+  do {
+    const changes=await db.query('attempts',filters,[['publishedAt','ASCENDING'],['__name__','ASCENDING']],1000,['username','score','elapsed','publishedAt'],after);
+    for(const row of changes){records[row._id]={username:row.username,score:row.score,elapsed:row.elapsed};cursor=row.publishedAt}
+    after=changes.length===1000?[{timestampValue:cursor},{referenceValue:db.documentName('attempts/'+changes.at(-1)._id)}]:null;
+  } while(after);
   const snapshot={records,cursor,final,checked:Date.now()};
   try{await db.write([{path,data:snapshot,version:saved?.version}])}catch(err){if(err.status!==409)throw err}
   return snapshot;
 }
+export async function board(e){
+  const snapshot=await scoreSnapshot(e);
+  return {...snapshot,final:!!snapshot.final && rankingPhase(e,Date.now())==='final'};
+}
 export function standings(snapshot){return ranked(Object.values(snapshot.records||{}))}
 export async function place(a,e){
+  if(rankingPhase(e,Date.now())!=='final')return null;
   const s=await board(e);if(!s.final)return null;
+  if(!s.records?.[attemptId(e.id,a.uid)])return null;
   return 1+Object.values(s.records).filter(v=>v.score>a.score||(v.score===a.score&&v.elapsed<a.elapsed)).length;
 }
 export async function certificates(u){
-  const attempts=await db.query('attempts',[['uid','EQUAL',u.uid],['status','EQUAL','completed']],[],1000,['eventId','practice','fullName','username','score','elapsed','finished']);
+  const attempts=await db.query('attempts',[['uid','EQUAL',u.uid],['status','EQUAL','completed']],[],1000,['uid','eventId','practice','fullName','username','score','elapsed','finished']);
   const out=[];
   for(const a of attempts.filter(x=>!x.practice)){
     const e=await deck(a.eventId);
     const rank=await place(a,e);
     if(!rank)continue;
     for(const type of rank<=3?['participation','excellence']:['participation']){
-      out.push({id:a._id+(type==='excellence'?'-E':'-P'),type,fullName:a.fullName,username:a.username,eventTitle:e.title,issuedAt:e.closes,rank,score:a.score});
+      out.push({id:a._id+(type==='excellence'?'-E':'-P'),type,fullName:a.fullName,username:a.username,eventTitle:e.title,issuedAt:resultsReleaseAt(e),rank,score:a.score});
     }
   }
   return out.sort((a,b)=>b.issuedAt-a.issuedAt);

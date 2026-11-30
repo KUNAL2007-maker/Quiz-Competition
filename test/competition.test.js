@@ -5,7 +5,7 @@ import {eventData,profileData,startAttempt,act,advance,view,ranked,digest,Fault}
 import {db} from '../server/cloud.js';
 import {play,publish,board,standings,certificates,verify} from '../server/competition.js';
 import {dispatch} from '../server/handler.js';
-const t=Date.now()-1200000;
+const t=Date.now()-13*60*60*1000;
 const qs=Array.from({length:20},(_,i)=>({text:'Question '+(i+1),options:['A','B'],correctIndex:0}));
 const e={...eventData({title:'Quiz',mode:'open',description:'',opens:t-10000,closes:t+300000,seconds:30,questions:qs}),id:'test'};
 const u={uid:'u',email:'owner@example.org',verified:true};
