@@ -20,14 +20,14 @@ const profileNav = [['/profile', 'My Profile', UserCheck], ['/settings', 'Settin
 const titles = {
   '/': 'Overview', '/competitions': 'Competitions', '/leaderboard': 'Live Rankings', '/certification': 'Certification',
   '/profile': 'My Profile', '/settings': 'Settings', '/login': 'Operator Access', '/admin': 'Admin Console', '/quiz': 'Competition Arena',
-  '/standings': 'Final Standings', '/about': 'About Us', '/terms': 'Terms & Conditions', '/privacy': 'Privacy Policy',
+  '/standings': 'Final Standings', '/about': 'About Us', '/terms': 'Terms & Conditions', '/privacy': 'Privacy Policy', '/refund': 'Refund Policy',
   '/auth': 'Account Verification', '/verify': 'Certificate Verification', '/results': 'Quiz Results',
 };
 function MenuContent({ close, admin }) {
   const groups = [['Command Network', mainNav], ['Operator Dossier', profileNav]];
   if (admin) groups.unshift(['Administration', [['/admin', 'Admin Console', KeyRound]]]);
   return <>
-    <div className="origin-brand-row"><Link to="/" className="origin-brand" onClick={close}><NullOriginLogo />NULL ORIGIN</Link>
+    <div className="origin-brand-row"><Link to="/" className="origin-brand" onClick={close}><NullOriginLogo /><span className="shell-wordmark">NULL ORIGIN<small>Compete, Learn, Win</small></span></Link>
       {close && <button type="button" className="origin-icon" aria-label="Close navigation" onClick={close}><X /></button>}
     </div>
     <nav aria-label="Main navigation" className="origin-nav">
@@ -95,8 +95,8 @@ export default function Shell() {
       </header>
       <main id="origin-main" tabIndex="-1" className="origin-main"><Outlet /></main>
       <footer className="origin-footer">
-        <Link to="/" className="origin-brand"><NullOriginLogo />NULL ORIGIN</Link>
-        <nav aria-label="Footer"><Link to="/about">About Us</Link><Link to="/privacy">Privacy Policy</Link><Link to="/terms">Terms & Conditions</Link><a href="mailto:contact@nullorigin.live">contact@nullorigin.live</a></nav>
+        <Link to="/" className="origin-brand"><NullOriginLogo /><span className="shell-wordmark">NULL ORIGIN<small>Compete, Learn, Win</small></span></Link>
+        <nav aria-label="Footer"><Link to="/about">About Us</Link><Link to="/privacy">Privacy Policy</Link><Link to="/terms">Terms & Conditions</Link><Link to="/refund">Refund Policy</Link></nav>
         <small>© {new Date().getFullYear()} Null Origin</small>
       </footer>
     </div>

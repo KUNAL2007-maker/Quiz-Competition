@@ -12,7 +12,7 @@
 .arena-filters { display:flex; flex-wrap:wrap; gap:.5rem; }
 .arena-filters button { background:#1c1e19; border:1px solid var(--line); border-radius:99px; padding:.45rem .95rem; font-size:.87rem; color:#c5c9be; }
 .arena-filters [aria-pressed="true"] { color:#1b240e; background:var(--lime); border-color:var(--lime); }
-.arena-ticket,.arena-board,.board-picker,.arena-empty,.info-block,.info-contact { border:1px solid var(--line); border-radius:12px; background:#1b1e19; min-width:0; }
+.arena-ticket,.arena-board,.arena-empty,.info-block,.info-contact { border:1px solid var(--line); border-radius:12px; background:#1b1e19; min-width:0; }
 .arena-ticket { display:flex; flex-direction:column; align-items:stretch; gap:1rem; padding:clamp(1rem,2.2vw,1.55rem); background:linear-gradient(140deg,#23271f,#191b17 65%); }
 .ticket-live { border-color:#5e7646; }
 .ticket-meta,.ticket-specs,.ticket-actions,.board-kicker,.briefing-stats,.info-contact,.board-pages,.ticket-specs span,.briefing-stats span { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem; }
@@ -37,9 +37,11 @@
 .arena-icon { display:grid; flex:none; place-items:center; width:44px; height:44px; border:1px solid #49583a; background:#26321f; color:var(--lime); border-radius:12px; }
 .arena-icon svg { width:22px; height:22px; }
 .arena-empty .arena-icon { margin-bottom:.4rem; }.arena-empty p { max-width:48ch; }
-.board-picker { display:flex; align-items:center; gap:1rem; padding:1rem clamp(1rem,3vw,2rem); }
-.board-picker label { flex:1; min-width:0; color:#ced5c5; font-weight:650; max-width:46rem; }
-.board-picker select { text-overflow:ellipsis; }
+.ranking-filter { display:flex; align-items:center; gap:.7rem; min-width:0; }
+.ranking-filter label { color:#c5cdbb; font-size:.84rem; font-weight:600; }
+.ranking-select { display:inline-grid; align-items:center; min-width:0; max-width:min(25rem,100%); }
+.ranking-filter .ranking-select select { appearance:none; grid-area:1/1; min-height:44px; width:100%; padding:.5rem 2.4rem .5rem .85rem; border-color:#515e45; background:#20271b; color:#e7f2d9; border-radius:9px; text-overflow:ellipsis; cursor:pointer; }
+.ranking-select svg { grid-area:1/1; justify-self:end; margin-right:.8rem; pointer-events:none; color:var(--lime); }
 .arena-board { overflow:hidden; }
 .board-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; padding:clamp(1rem,2.5vw,2rem); background:linear-gradient(105deg,#24291f,#1c2019); border-top:3px solid #91ba62; }
 .board-head>div { min-width:0; }
@@ -77,9 +79,19 @@
 @media(max-width:540px) {
   .arena-header { grid-template-columns:minmax(0,1fr) 68px; }.arena-orbit { width:46px; }.arena-heading { padding:1.15rem 0 1.3rem 1rem; }
   .arena-heading::before { margin-bottom:.7rem; }.arena-heading p { font-size:.9rem; }.arena-art { mask-image:linear-gradient(90deg,transparent,#000 8%); }
-  .arena-table th,.arena-table td { padding:.75rem .45rem; font-size:.88rem; }.arena-table thead th { font-size:.74rem; }.board-picker { gap:.65rem; }
+  .arena-table th,.arena-table td { padding:.75rem .45rem; font-size:.88rem; }.arena-table thead th { font-size:.74rem; }
   .board-pages { gap:.25rem; }.board-pages button { padding-inline:.65rem; }.arena-filters { gap:.35rem; }.arena-filters button { padding-inline:.72rem; }
 }
 @media(max-width:370px) {
-  .arena-table .rank-token svg { display:none; }.board-picker>.arena-icon { display:none; }.info-block { gap:.65rem; }
+  .arena-table .rank-token svg { display:none; }.info-block { gap:.65rem; }
 }
+@media(max-width:700px){
+ .arena-header {grid-template-columns:minmax(0,1fr) auto;gap:.65rem;padding:1rem;align-items:center;min-height:6.15rem}
+ .arena-heading{padding:0}.arena-heading h1{font-size:clamp(1.65rem,5.8vw,2.45rem);line-height:1.05}
+ .arena-heading::before{width:1.65rem;height:2px;margin-bottom:.6rem}.arena-heading p{margin-top:.4rem}
+ .arena-art{display:grid;place-items:center;overflow:visible;mask-image:none;background:none;padding:6px}
+ .arena-orbit{width:clamp(2.55rem,10vw,3.45rem);box-shadow:0 0 0 4px #95bc5714,0 0 0 5px #96be543b}
+ .ranking-select{max-width:min(23rem,100%);flex:0 1 auto}
+ .ranking-select select{font-size:1rem}
+}
+

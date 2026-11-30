@@ -25,10 +25,24 @@ export function AccountProvider({children}){
 }
 export function Msg({children}){return children?<p className="notice" role="status">{children}</p>:null}
 export function Login(){
-  const {user}=useAccount(), [params]=useSearchParams();
+  const {user,loading: restoring}=useAccount(), [params]=useSearchParams();
   const [mode,setMode]=useState('login'), [msg,setMsg]=useState(''), [busy,setBusy]=useState(false);
-  const [remember,setRemember]=useState(false), [verificationPending,setPending]=useState(false);
+  const [remember,setRemember]=useState(()=>{try{return localStorage.getItem('origin-remember-device')!=='off'}catch{return true}}), [verificationPending,setPending]=useState(false);
   const [showPassword,setShowPassword]=useState(false);
+  const [prepared,setPrepared]=useState(null);
+  useEffect(()=>{
+    if(!auth || user || restoring || busy || mode==='reset')return;
+    let current=true;
+    setPrepared(null);
+    setPersistence(auth,remember?browserLocalPersistence:browserSessionPersistence)
+      .then(()=>{if(current)setPrepared(remember)})
+      .catch(()=>{if(current)setMsg('Your browser could not save the sign-in preference. Check its storage settings and try again.')});
+    return ()=>{current=false};
+  },[remember,user,restoring,busy,mode]);
+  function rememberDevice(checked){
+    setPrepared(null);setRemember(checked);
+    try{localStorage.setItem('origin-remember-device',checked?'on':'off')}catch{}
+  }
   const target=afterLogin(params.get('next'));
   if(user && !busy) return <Navigate to={target} replace/>;
   async function submit(e, method='password'){
@@ -50,7 +64,6 @@ export function Login(){
         provider.setCustomParameters({prompt:'select_account'});
         const result=await signInWithPopup(auth,provider);
         if(!result.user.emailVerified){await signOut(auth);throw Error('Use a verified Google account to sign in.')}
-        await setPersistence(auth,persistence);
         return;
       }
       // Verification needs a temporary Firebase session to authorize the email.
@@ -79,20 +92,19 @@ export function Login(){
     <div className="login-brand-panel">
       <div className="login-brand"><NullOriginLogo aria-hidden="true"/> Null Origin</div>
       <div className="login-emblem"><div className="login-orbit" aria-hidden="true"/><Symbol/></div>
-      <div className="login-brand-title"><span>Quiz competition</span><h2>Null<br/>Origin<span aria-hidden="true">.</span></h2></div>
+      <div className="login-brand-title"><h2>Null<br/>Origin<span aria-hidden="true">.</span></h2><span>Compete, Learn, Win</span></div>
     </div>
     <div className="login-form-panel"><div className="login-form-inner">
     <h1 id="login-heading">{mode==='signup'?'Create an account':mode==='reset'?'Reset your password':'Sign in'}</h1>
     <p className="login-intro">{mode==='signup'?'Join Null Origin to enter quiz competitions.':mode==='reset'?'Enter the email address you use for Null Origin.':'Enter the competition with your Null Origin account.'}</p>
     <Msg>{msg}</Msg>
-    {mode!=='reset'&&<><button className="login-google" type="button" disabled={busy} onClick={e=>submit(e,'google')}><span aria-hidden="true" className="google-letter">G</span>Continue with Google</button><div className="login-divider"><span>or use email</span></div></>}
+    {mode!=='reset'&&<><label className="login-remember"><input type="checkbox" disabled={busy} checked={remember} onChange={e=>rememberDevice(e.target.checked)}/>Remember me on this device</label><button className="login-google" type="button" disabled={busy||restoring||prepared!==remember} onClick={e=>submit(e,'google')}><span aria-hidden="true" className="google-letter">G</span>Continue with Google</button><div className="login-divider"><span>or use email</span></div></>}
     <form className="login-form" onSubmit={e=>submit(e,e.nativeEvent.submitter?.value)}>
       <label htmlFor="access-email">Email address</label>
       <div className="login-field"><Mail size={17} aria-hidden="true"/><input id="access-email" name="email" type="email" autoComplete="email" required/></div>
       {mode!=='reset'&&<><div className="login-label-row"><label htmlFor="access-password">Password</label>{mode==='login'&&<button className="login-text" type="button" disabled={busy} onClick={()=>switchMode('reset')}>Forgot password?</button>}</div>
         <div className="login-field"><LockKeyhole size={17} aria-hidden="true"/><input id="access-password" key={mode} name="password" type={showPassword?'text':'password'} autoComplete={mode==='signup'?'new-password':'current-password'} minLength={mode==='signup'?8:1} required/><button type="button" className="login-reveal" aria-label={showPassword?'Hide password':'Show password'} onClick={()=>setShowPassword(v=>!v)}>{showPassword?<EyeOff size={17}/>:<Eye size={17}/>}</button></div></>}
       {mode==='signup'&&<p>We’ll email you a verification link. After you verify, sign in to enter the site.</p>}
-      {mode==='login'&&<label className="login-remember"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>Remember me on this device</label>}
       <button className="login-submit" type="submit" value="password" disabled={busy}>{mode==='reset'?'Send reset link':mode==='signup'?'Create account':'Sign in'}<ArrowRight size={18} aria-hidden="true"/></button>
       {mode==='login'&&verificationPending&&<button type="submit" value="resend" disabled={busy}>Resend verification</button>}
     </form>

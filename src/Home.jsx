@@ -14,9 +14,9 @@ export default function Home() {
   return <div className="origin-home">
     <section className="origin-hero">
       <div className="origin-hero-copy">
-        <p className="origin-hero-kicker">Global competitive quiz tournament network</p>
+        <p className="origin-hero-kicker">Compete, Learn, Win</p>
         <h1>ENTER THE ARENA</h1>
-        <p>Compete in real-time quiz tournaments across technology, science, cybersecurity, and specialized arenas. Challenge peers on the live leaderboard, earn certificates, and test your speed.</p>
+        <p className="overview-summary"><span className="overview-short">Enter a timed quiz, climb the leaderboard and earn your certificate.</span><span className="overview-full">Compete in real-time quiz tournaments across technology, science, cybersecurity, and specialized arenas. Challenge peers on the live leaderboard, earn certificates, and test your speed.</span></p>
         <div className="origin-actions"><Link className="origin-primary" to="/competitions">Browse Competitions <ArrowRight size={16} /></Link>
           <Link className="origin-secondary" to="/leaderboard"><Trophy size={16} /> Live Standings Ledger</Link></div>
       </div>

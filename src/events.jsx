@@ -2,7 +2,7 @@ import React,{createContext,useCallback,useContext,useEffect,useRef,useState} fr
 import {Link,useLocation,useNavigate,useParams} from 'react-router-dom';
 import {api,date,duration} from './client';
 import {useAccount,Msg} from './account';
-import {ArrowRight, CalendarDays, Clock3, Flag, Layers, Medal, Timer, Trophy} from 'lucide-react';
+import {ArrowRight, ChevronDown, CalendarDays, Clock3, Flag, Layers, Medal, Timer, Trophy} from 'lucide-react';
 import ArenaHeader from './ArenaHeader';
 const Events=createContext(null);
 export const useEvents=()=>useContext(Events);
@@ -99,11 +99,10 @@ export function Leaderboard() {
   const live=official.find(e=>now>=e.opens && now<e.closes+3000+e.count*e.seconds*1000);
   const selected=id?official.find(e=>e.id===id):live;
   return <section className="page arena-page"><ArenaHeader title="Leaderboard" icon={Trophy}>Choose a competition to see its rankings.</ArenaHeader>
-    {official.length>0 && <div className="board-picker"><span className="arena-icon"><Flag aria-hidden="true"/></span>
-      <label>Competition<select value={selected?.id||''} onChange={e=>navigate(e.target.value?'/standings/'+e.target.value:'/leaderboard')}>
+    {official.length>0 && <div className="ranking-filter"><label htmlFor="ranking-event">Competition</label><span className="ranking-select"><select id="ranking-event" value={selected?.id||''} onChange={e=>navigate(e.target.value?'/standings/'+e.target.value:'/leaderboard')}>
         {!selected && <option value="">Select a competition</option>}
         {official.map(e=><option key={e.id} value={e.id}>{e.title}</option>)}
-      </select></label></div>}
+      </select><ChevronDown aria-hidden="true" size={15}/></span></div>}
     {error&&<div className="actions"><Msg>{error}</Msg><button onClick={refresh}>Try again</button></div>}
     {selected?<CompetitionBoard key={selected.id} event={selected}/> : loading?<p role="status">Loading competitions…</p> : !error &&
       <EmptyState icon={Clock3} title={id?'Competition unavailable':'No live competition'}>{official.length?'Select a competition above to view its standings.':'Rankings will appear when a competition opens.'}</EmptyState>}

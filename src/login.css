@@ -69,3 +69,7 @@
   .login-emblem .origin-symbol {min-height:0;height:100%}
   .login-form-panel {padding:1.65rem clamp(1rem,5vw,2rem)}
 }
+.login-brand-title>span {display:block;margin-top:.85rem}
+.login-form-inner>.login-remember {margin:.2rem 0 .8rem;width:fit-content;min-height:32px;font-size:.88rem;cursor:pointer}
+@media(max-width:740px){.login-brand-title>span{margin:0}}
+

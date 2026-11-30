@@ -1,4 +1,4 @@
-const publicPath = /^\/(?:login|auth\/action|about|privacy|terms|(?:leaderboard|standings)(?:\/[\w-]+)?|verify\/[\w-]+)\/?$/;
+const publicPath = /^\/(?:login|auth\/action|about|privacy|terms|refund|(?:leaderboard|standings)(?:\/[\w-]+)?|verify\/[\w-]+)\/?$/;
 const returnPath = /^\/(?:competitions|arena|quiz(?:\/[\w-]+)?|profile|certification|admin|settings|results)\/?$/;
 
 export function isPublicPage(pathname) {
