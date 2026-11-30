@@ -1,13 +1,14 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Link,Navigate,useParams} from 'react-router-dom';
 import {useAccount,Msg} from './account';
+import {eventPhase} from './eventVisibility.js';
 import {useEvents} from './events';
 import {api,date,duration} from './client';
 import {Layers, ShieldAlert, Timer} from 'lucide-react';
 function sound(ctx,frequency){if(!ctx||ctx.state!=='running')return;const tone=ctx.createOscillator(),gain=ctx.createGain();tone.type='sine';tone.frequency.value=frequency;gain.gain.setValueAtTime(.055,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.17);tone.connect(gain);gain.connect(ctx.destination);tone.start();tone.stop(ctx.currentTime+.18)}
 export default function Quiz(){const {id}=useParams(),{user}=useAccount();return <Attempt key={id+':'+(user?.uid||'')} id={id}/>}
 function Attempt({id}){
- const {user,profile,loading:authLoading}=useAccount(),{events,error:dirError,loading}=useEvents(),e=events.find(x=>x.id===id);
+ const {user,profile,loading:authLoading}=useAccount(),{events,now:directoryNow,error:dirError,loading}=useEvents(),e=events.find(x=>x.id===id);
  const [state,setState]=useState(null),[loaded,setLoaded]=useState(false),[option,setOption]=useState(null),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false),[tick,setTick]=useState(0),[review,setReview]=useState(null);
  const active=useRef(null),clock=useRef(0),chain=useRef(Promise.resolve()),mounted=useRef(true),nextSync=useRef(0),audio=useRef(null),beep=useRef(-1),inFlight=useRef(false);
  const path='/quiz/'+id;
@@ -52,7 +53,7 @@ function Attempt({id}){
  async function answer(){if(busy||option===null)return;const shown=active.current;setBusy(true);await enqueue(async()=>{await flush(shown);apply(await api(path,{action:'answer',nonce:shown.nonce,index:shown.index,option}))});setBusy(false)}
  const now=Date.now()+clock.current;
  if(loading||authLoading||!loaded)return <p role="status">Loading competition…</p>;
- if(e?.archived)return <Navigate to={'/standings/'+e.id} replace/>;
+ if(e?.archived)return <Navigate to="/competitions?view=history" replace/>;
  if(!e)return <section className="page"><h1>Competition unavailable</h1><Msg>{dirError}</Msg><Link to="/competitions">Browse competitions</Link></section>;
  const retrySync=active.current?.nonce?<button onClick={sync}>Reconnect to attempt</button>:null;
  return <section className="page narrow"><p className="eyebrow">{e.mode==='practice'?'Practice arena':'Official competition'}</p><h1>{e.title}</h1><Msg>{msg}</Msg>{msg&&retrySync}
@@ -62,7 +63,7 @@ function Attempt({id}){
  <button className="btn bottom" disabled={busy||option===null||now>=state.expires} onClick={answer}>{busy?'Saving…':state.index+1===e.count?'Submit Quiz':'Next'}</button></div>:
  state?<div className="panel stack"><h2>{state.status==='completed'?'Quiz complete':state.status==='disqualified'?'Disqualified':'Attempt abandoned'}</h2>
  {state.status==='completed'?<><p className="score">{state.score} / {e.count}</p><p>Total time · {duration(state.elapsed)}</p><p>Your submission is saved.</p><button onClick={async()=>{try{const r=await api(path+'/review');setReview(r.questions);setMsg('')}catch(err){setMsg(err.message)}}}>View answer review</button>{review?.map((q,i)=><div className="review" key={i}><strong>{i+1}. {q.text}</strong><p>Your answer · {q.options[q.chosenIndex]||'Not answered'}</p><p>Correct answer · {q.options[q.correctIndex]}</p></div>)}</>:<p>This attempt is closed and does not qualify for standings or certificates.</p>}
- {e.mode==='practice'?<button onClick={()=>start(true)} disabled={busy}>Practice again</button>:<Link className="btn" to={'/leaderboard/'+id}>View live rankings</Link>}</div>:
+ {e.mode==='practice'?<button onClick={()=>start(true)} disabled={busy}>Practice again</button>:eventPhase(e,directoryNow)==='closed'?<Link className="btn" to="/competitions?view=history">Competition history</Link>:<Link className="btn" to={'/leaderboard/'+id}>View live rankings</Link>}</div>:
  <div className="briefing panel stack"><h2>Before you start</h2>
  <div className="briefing-stats"><span><Layers aria-hidden="true"/>{e.count} questions</span><span><Timer aria-hidden="true"/>{e.seconds}s per question</span></div>
  <p>Choose an answer and tap Next. When time runs out, the quiz moves on.</p>

@@ -28,7 +28,7 @@ function Record({record,id}){
     <dl className="credential-facts">{details.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       <div className="credential-id"><dt>Certificate ID</dt><dd><code>{record.id||id}</code></dd></div></dl>
     <div className="credential-foot"><p><BadgeCheck aria-hidden="true" size={18}/>Matched to the issuer’s award record.</p>
-      {record.eventId&&<Link to={'/standings/'+record.eventId}>Final standings <ArrowUpRight size={16} aria-hidden="true"/></Link>}</div>
+      {record.eventId&&<Link to="/competitions?view=history">Competition history <ArrowUpRight size={16} aria-hidden="true"/></Link>}</div>
   </article>;
 }
 
