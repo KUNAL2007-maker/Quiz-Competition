@@ -25,10 +25,10 @@ export function readSigningKey(raw) {
     }
   }
   console.error('Firebase configuration: FIREBASE_PRIVATE_KEY needs a complete RSA PKCS8 PEM.');
-  throw new Fault(503, 'The competition service is awaiting Firebase configuration.');
+  throw new Fault(503, 'Competitions are temporarily unavailable. Please try again.');
 }
 export async function token(){
-  requireThat(project()&&process.env.FIREBASE_CLIENT_EMAIL&&process.env.FIREBASE_PRIVATE_KEY,503,'The competition service is awaiting Firebase configuration.');
+  requireThat(project()&&process.env.FIREBASE_CLIENT_EMAIL&&process.env.FIREBASE_PRIVATE_KEY,503,'Competitions are temporarily unavailable. Please try again.');
   auth??=new GoogleAuth({credentials:{client_email:process.env.FIREBASE_CLIENT_EMAIL.trim().replace(/^"|"[,]?$/g,''),private_key:readSigningKey(process.env.FIREBASE_PRIVATE_KEY)},scopes:['https://www.googleapis.com/auth/cloud-platform','https://www.googleapis.com/auth/identitytoolkit']});
   return auth.getAccessToken();
 }
@@ -40,7 +40,7 @@ export function isQuizHost(claims, expected = process.env.HOST_EMAIL_SHA256) {
 export async function identify(req){
   const raw=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
   if(!raw)return null;
-  requireThat(project(),503,'Sign-in is awaiting Firebase configuration.');
+  requireThat(project(),503,'Sign-in is temporarily unavailable. Please try again.');
   if(Date.now()>certsUntil){
     const res=await fetch('https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com',{signal:AbortSignal.timeout(8000)});
     requireThat(res.ok,503,'Sign-in verification is temporarily unavailable.');
@@ -83,7 +83,7 @@ async function call(path,body){
     const error=(Array.isArray(json)?json[0]:json)?.error;
     if(['ALREADY_EXISTS','ABORTED','FAILED_PRECONDITION'].includes(error?.status)&&path.endsWith(':commit'))throw new Fault(409,'Concurrent change. Please retry.');
     console.error('firestore',res.status,error?.status);
-    const fault=new Fault(503,'The database is temporarily unavailable. Please retry.');
+    const fault=new Fault(503,'This service is temporarily unavailable. Please try again.');
     if(error?.status==='FAILED_PRECONDITION'){
       const link=error.message?.match(/https:\/\/console\.firebase\.google\.com\/[^\s]+/);
       if(link)fault.indexUrl=link[0];

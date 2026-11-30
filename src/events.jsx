@@ -1,7 +1,9 @@
 import React,{createContext,useCallback,useContext,useEffect,useRef,useState} from 'react';
-import {Link,useLocation,useParams} from 'react-router-dom';
+import {Link,useLocation,useNavigate,useParams} from 'react-router-dom';
 import {api,date,duration} from './client';
 import {useAccount,Msg} from './account';
+import {ArrowRight, CalendarDays, Clock3, Flag, Layers, Medal, Timer, Trophy} from 'lucide-react';
+import ArenaHeader from './ArenaHeader';
 const Events=createContext(null);
 export const useEvents=()=>useContext(Events);
 export function EventsProvider({children}){
@@ -22,19 +24,88 @@ export function EventsProvider({children}){
  useEffect(()=>{if(!needsEvents)return;refresh();const tick=()=>{if(document.visibilityState==='visible')refresh()};const id=setInterval(tick,60000);return()=>clearInterval(id)},[refresh,needsEvents]);
  return <Events.Provider value={{...state,refresh,onPublished}}>{children}</Events.Provider>
 }
-export function Competitions(){
- const {events,loading,error,refresh}=useEvents();
- return <section className="page"><p className="eyebrow">Tournament directory</p><h1>Competitions</h1><Msg>{error}</Msg>{error&&<button onClick={refresh}>Retry directory</button>}{loading?<p>Loading competitions…</p>:!events.length&&!error?<div className="panel"><h2>No competitions scheduled</h2><p>Published events will appear here.</p></div>:<div className="cards">{events.map(e=><article key={e.id} className="panel stack"><small>{e.mode==='paid'?'Registered entrants':e.mode==='practice'?'Practice':'Open entry'}</small><h2>{e.title}</h2><p>{e.description}</p><p>{e.count} questions · {e.seconds} sec each</p><p>Opens {date(e.opens)}<br/>Entry closes {date(e.closes)}</p><div className="actions bottom"><Link className="btn" to={'/quiz/'+e.id}>{Date.now()>=e.closes?'Attempt details':'Enter quiz'}</Link>{e.mode!=='practice'&&<Link to={'/standings/'+e.id}>Standings</Link>}</div></article>)}</div>}</section>
+const statusLabel = {open:'Open now', upcoming:'Upcoming', closed:'Entry closed'};
+const entryLabel = {open:'Open entry', paid:'Invitation only', practice:'Practice'};
+const phase = (event, now) => now < event.opens ? 'upcoming' : now < event.closes ? 'open' : 'closed';
+
+function EventCard({event, status}) {
+  const live = status === 'open';
+  return <article className={'arena-ticket ' + (live ? 'ticket-live' : '')}>
+    <div className="ticket-meta"><span className={'event-phase phase-' + status}>{statusLabel[status]}</span><span>{entryLabel[event.mode]}</span></div>
+    <h2>{event.title}</h2>{event.description && <p>{event.description}</p>}
+    <div className="ticket-specs"><span><Layers/>{event.count} questions</span><span><Timer/>{event.seconds}s each</span></div>
+    <dl className="ticket-dates"><div><dt>Opens</dt><dd>{date(event.opens)}</dd></div><div><dt>Entry closes</dt><dd>{date(event.closes)}</dd></div></dl>
+    <div className="ticket-actions"><Link className="btn" to={'/quiz/'+event.id}>{live?'Enter quiz':status==='upcoming'?'View details':'Attempt details'} <ArrowRight/></Link>
+      {event.mode !== 'practice' && <Link className="arena-text-link" to={'/standings/'+event.id}><Trophy/>Standings</Link>}</div>
+  </article>;
 }
-export function Leaderboard(){
- const {id}=useParams(),{events,loading,error}=useEvents();const [rows,setRows]=useState(null),[msg,setMsg]=useState(''),[page,setPage]=useState(0),[retry,setRetry]=useState(0);
- const now=Date.now(),official=events.filter(e=>e.mode!=='practice');
- const event=id?official.find(e=>e.id===id):official.find(e=>now>=e.opens&&now<e.closes+e.count*e.seconds*1000);
- useEffect(()=>{let alive=true,busy=false,timer;setRows(null);setMsg('');setPage(0);
- async function fetchBoard(){if(!event||busy)return;busy=true;try{const r=await api('/board/'+event.id);if(alive){setRows(r);setMsg('');if(r.final)clearInterval(timer)}}catch(err){if(alive)setMsg(err.message)}finally{busy=false}}
- fetchBoard();timer=setInterval(()=>{if(document.visibilityState==='visible')fetchBoard()},30000);return()=>{alive=false;clearInterval(timer)}},[event?.id,retry]);
- const list=rows?.rows||[];return <section className="page"><p className="eyebrow">Rankings ledger</p><h1>{id&&rows?.final?'Final standings':'Live leaderboard'}</h1><Msg>{error||msg}</Msg>{msg&&<button onClick={()=>setRetry(n=>n+1)}>Retry rankings</button>}
- {event?<div className="panel stack"><h2>{event.title}</h2><p>{rows?.final?'Final rankings':('Completed attempts · refreshes approximately every 30 seconds')}{rows?.updatedAt?' · Updated '+date(rows.updatedAt):''}</p>
- {list.length?<><div className="score-table" role="region" aria-label="Tournament rankings"><table><thead><tr><th>Rank</th><th>Username</th><th>Score</th><th>Time</th></tr></thead><tbody>{list.slice(page*25,page*25+25).map((r,i)=><tr key={i}><td>#{r.rank}</td><td>{r.username}</td><td>{r.score}/{event.count}</td><td>{duration(r.elapsed)}</td></tr>)}</tbody></table></div><p>{list.length} eligible finishers</p>{list.length>25&&<div className="actions"><button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button><button disabled={(page+1)*25>=list.length} onClick={()=>setPage(page+1)}>Next page</button></div>}</>:<p>{rows?'Waiting for the first eligible finisher.':'Loading rankings…'}</p>}</div>:<div className="panel">{loading?'Loading events…':id?'Competition unavailable.':'Standby · No live tournament.'}</div>}
- {official.length>0&&<div className="panel stack"><h2>Tournament standings</h2>{official.map(e=><Link to={'/standings/'+e.id} key={e.id}>{e.title}</Link>)}</div>}</section>
+
+function EmptyState({icon: Icon, title, children}) {
+  return <div className="arena-empty"><span className="arena-icon"><Icon aria-hidden="true"/></span>
+    <h2>{title}</h2>{children && <p>{children}</p>}</div>;
+}
+
+export function Competitions() {
+  const {events,loading,error,refresh} = useEvents();
+  const [filter,setFilter] = useState('all');
+  const now = Date.now();
+  const matching = events.filter(e => filter === 'all' || phase(e,now) === filter);
+  return <section className="page arena-page"><ArenaHeader title="Competitions" icon={Flag}>Find a quiz, check the entry window and take your place.</ArenaHeader>
+    {error && <div className="actions"><Msg>{error}</Msg><button onClick={refresh}>Try again</button></div>}
+    {loading ? <p role="status">Loading competitions…</p> : events.length ? <>
+      <div className="arena-filters" role="group" aria-label="Filter competitions">{Object.entries({all:'All competitions', open:'Open now', upcoming:'Upcoming', closed:'Entry closed'}).map(([key,label]) =>
+        <button key={key} type="button" aria-pressed={key===filter} onClick={()=>setFilter(key)}>{label}</button>)}</div>
+      {matching.length ? <div className="arena-grid">{matching.map(e=><EventCard key={e.id} event={e} status={phase(e,now)}/>)}</div> :
+        <EmptyState icon={CalendarDays} title="No matching competitions">Choose another filter to see more events.</EmptyState>}
+    </> : !error && <EmptyState icon={CalendarDays} title="No competitions scheduled">Upcoming quizzes will appear here.</EmptyState>}
+  </section>;
+}
+
+function CompetitionBoard({event}) {
+  const [result,setResult]=useState(null), [error,setError]=useState(''), [page,setPage]=useState(0), [retry,setRetry]=useState(0);
+  useEffect(()=>{
+    let active=true, pending=false, timer;
+    async function refresh(){
+      if(pending)return;
+      pending=true;
+      try{
+        const data=await api('/board/'+event.id);
+        if(active){setResult(data);setError('');if(data.final)clearInterval(timer);}
+      }catch(err){if(active)setError(err.message);}
+      finally{pending=false;}
+    }
+    timer=setInterval(()=>{if(document.visibilityState==='visible')refresh();},30000);
+    refresh();
+    return ()=>{active=false;clearInterval(timer);};
+  },[event.id,retry]);
+  const list=result?.rows||[], pages=Math.max(1,Math.ceil(list.length/25)), current=Math.min(page,pages-1);
+  return <section className="arena-board" aria-labelledby="board-title">
+    <div className="board-head"><div><div className="board-kicker"><Trophy/>{result?.final?'Final standings':Date.now()<event.opens?'Upcoming competition':'Competition standings'}</div>
+      <h2 id="board-title">{event.title}</h2></div>{result && <span className="board-count">{list.length} {list.length===1?'finisher':'finishers'}</span>}</div>
+    {error && <div className="board-notice"><Msg>{error}</Msg><button onClick={()=>setRetry(x=>x+1)}>Retry rankings</button></div>}
+    {list.length ? <><table className="arena-table"><caption className="arena-sr">Rankings for {event.title}. Higher scores rank first. Faster times break ties.</caption>
+      <thead><tr>{['Rank','Username','Score','Time'].map(col=><th scope="col" key={col}>{col}</th>)}</tr></thead>
+      <tbody>{list.slice(current*25,current*25+25).map((row,i)=><tr key={current*25+i} className={row.rank===1?'first-place':''}>
+        <td><span className={'rank-token rank-'+Math.min(row.rank,4)}>{row.rank<=3 && <Medal aria-hidden="true"/>}{row.rank}</span></td>
+        <th scope="row">{row.username}</th><td className="board-score">{row.score}<small>/{event.count}</small></td><td>{duration(row.elapsed)}</td></tr>)}</tbody></table>
+      {pages>1 && <nav className="board-pages" aria-label="Leaderboard pages"><button disabled={!current} onClick={()=>setPage(current-1)}>Previous</button><span>Page {current+1} of {pages}</span><button disabled={current+1===pages} onClick={()=>setPage(current+1)}>Next</button></nav>}
+      </> : result ? <EmptyState icon={Medal} title={result.final?'No finishers':'No scores yet'}>{result.final?'No participants finished this competition.':'Rankings appear as participants finish.'}</EmptyState> : !error && <p className="board-notice" role="status">Loading rankings…</p>}
+  </section>;
+}
+
+export function Leaderboard() {
+  const {id}=useParams(), navigate=useNavigate(), {events,loading,error,refresh}=useEvents();
+  const now=Date.now(), official=events.filter(e=>e.mode!=='practice');
+  const live=official.find(e=>now>=e.opens && now<e.closes+3000+e.count*e.seconds*1000);
+  const selected=id?official.find(e=>e.id===id):live;
+  return <section className="page arena-page"><ArenaHeader title="Leaderboard" icon={Trophy}>Choose a competition to see its rankings.</ArenaHeader>
+    {official.length>0 && <div className="board-picker"><span className="arena-icon"><Flag aria-hidden="true"/></span>
+      <label>Competition<select value={selected?.id||''} onChange={e=>navigate(e.target.value?'/standings/'+e.target.value:'/leaderboard')}>
+        {!selected && <option value="">Select a competition</option>}
+        {official.map(e=><option key={e.id} value={e.id}>{e.title}</option>)}
+      </select></label></div>}
+    {error&&<div className="actions"><Msg>{error}</Msg><button onClick={refresh}>Try again</button></div>}
+    {selected?<CompetitionBoard key={selected.id} event={selected}/> : loading?<p role="status">Loading competitions…</p> : !error &&
+      <EmptyState icon={Clock3} title={id?'Competition unavailable':'No live competition'}>{official.length?'Select a competition above to view its standings.':'Rankings will appear when a competition opens.'}</EmptyState>}
+  </section>;
 }

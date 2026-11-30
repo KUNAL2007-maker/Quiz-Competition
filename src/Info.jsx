@@ -1,49 +1,44 @@
 import React from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { Award, Mail, ShieldCheck, Timer } from 'lucide-react';
+import {Link, useLocation} from 'react-router-dom';
+import {ArrowRight, Award, Eye, Fingerprint, Flag, KeyRound, ListChecks, Mail, ScanLine, ShieldCheck, Timer, Trophy, UserRound} from 'lucide-react';
+import ArenaHeader from './ArenaHeader';
 
-const information = {
+const pages = {
   about: {
-    title: 'About Null Origin',
-    intro: 'A competitive quiz platform for students to test their knowledge across timed tournaments.',
-    sections: [
-      ['Timed questions', 'Choose one option and press Next before the question timer expires. On the last question, choose Submit Quiz. Your host sets the time available per question.'],
-      ['Public rankings', 'Anyone can follow the leaderboard. Eligible finishers rank by score, then by time taken across all questions. Equal scores and equal times share a rank.'],
-      ['Participation certificates', 'Complete an official competition to earn a participation certificate in your full name. Find your certificates in your signed-in account after the event closes and the remaining attempts finish.'],
+    title:'About Null Origin', intro:'A quiz arena for students. Enter a timed competition, challenge your peers and earn a certificate.',
+    icon:Flag, sections:[
+      [Timer,'Compete','Pick an open quiz and answer each question before its timer runs out.'],
+      [Trophy,'Climb the leaderboard','Your score sets your rank. When scores tie, the faster finisher takes the lead.'],
+      [Award,'Earn a certificate','Finish an official quiz in good standing to earn a certificate in your full name.'],
     ],
   },
   privacy: {
-    title: 'Privacy Policy',
-    intro: 'How Null Origin uses account, competition, and certificate information.',
-    sections: [
-      ['Account and profile', 'Your verified email identifies your competition entry. Your full name is used on certificates. Your profile also holds your username and the WhatsApp number you provide.'],
-      ['Competition records', 'The platform records your attempt, confirmed answers, time taken, completion status, and competition warnings to apply the event rules and calculate standings. The public leaderboard displays your username, score, rank, and elapsed time.'],
-      ['Paid events and certificates', 'Organizers can upload an email list for access to a particular paid event. Only authorized organizers should manage that list. Sign into your account to view and download your own certificates.'],
-      ['Service providers and questions', 'Firebase supports authentication and database storage. Account messages use the Null Origin sender address. Contact tournament operations for help with your profile, competition records, or certificates.'],
+    title:'Privacy Policy', intro:'What we collect, why we use it and what other people can see.',
+    icon:Fingerprint, sections:[
+      [UserRound,'Your account','We store your sign-in email, full name, username and WhatsApp number in your account and profile. Your email identifies your entry and, for invitation-only events, confirms eligibility.'],
+      [ListChecks,'Your attempt','We record answers, timing, completion and fair-play warnings to score quizzes and determine eligibility.'],
+      [Eye,'What others can see','Public standings show your username, rank, score and time. Your certificate uses your full name. Anyone you share its verification link with can check the award.'],
     ],
   },
   terms: {
-    title: 'Terms & Conditions',
-    intro: 'Competition entry, timing, fair play, and award eligibility.',
-    sections: [
-      ['Entry rules', 'Use a verified email and complete your profile before starting an official quiz. Each verified email has one official attempt per competition. Paid events require an eligible registration email.'],
-      ['Timing and submission', 'Start during the published entry window. A timely start gives you the full attempt duration, including when entry closes during your attempt. Questions move forward. Confirm your selection before time expires or the question is recorded as unanswered. Refreshing does not restart a timer.'],
-      ['Fair play', 'Keep the quiz in the foreground and avoid copying or pasting during an official attempt. The first two distinct incidents produce warnings. A third disqualifies the attempt for that competition. Practice attempts can be repeated.'],
-      ['Results and certificates', 'Eligible finishers receive a score even when they answer no questions correctly. Abandoned and disqualified attempts are excluded from rankings and certificates. Correct answers become available after entries close and the remaining attempts end.'],
+    title:'Terms & Conditions', intro:'The rules for entering, competing and earning a certificate.',
+    icon:ShieldCheck, sections:[
+      [KeyRound,'Entry','Use a verified email and complete your profile. You get one attempt per official quiz. Invitation-only events require a registered email.'],
+      [Timer,'Timing','Start before entry closes to get your full quiz time. Questions move forward only. An answer counts when you confirm it before the timer ends.'],
+      [ScanLine,'Fair play','Stay in the quiz tab and avoid copying, cutting or pasting. Two warnings are allowed. A third incident disqualifies you from that event. Practice quizzes allow retakes.'],
+      [Award,'Results','Every eligible finisher earns a ranking and certificate, including a zero score. Abandoned or disqualified attempts are ineligible. Official answer keys open after the competition finishes.'],
     ],
   },
 };
-const icons = [Timer, ShieldCheck, Award];
-export default function Info() {
-  const key = useLocation().pathname.split('/')[1];
-  const content = information[key] || information.about;
-  return <article className="origin-info">
-    <header><h1>{content.title}</h1><p>{content.intro}</p></header>
-    <div className={key === 'about' ? 'origin-info-grid' : 'origin-info-stack'}>{content.sections.map(([title, text], i) => {
-      const Icon = icons[i % icons.length];
-      return <section key={title}>{key === 'about' && <Icon aria-hidden="true" size={21} />}<h2>{title}</h2><p>{text}</p></section>;
-    })}</div>
-    <section className="origin-contact"><Mail size={19} /><div><h2>Contact tournament operations</h2><a href="mailto:contact@nullorigin.live">contact@nullorigin.live</a></div></section>
-    {key === 'about' && <Link className="origin-primary" to="/competitions">Browse Competitions</Link>}
+
+export default function Info(){
+  const key=useLocation().pathname.split('/')[1], page=pages[key]||pages.about;
+  const about=key==='about';
+  const action=about && <Link className="arena-cta" to="/competitions">Browse competitions <ArrowRight aria-hidden="true" size={17}/></Link>;
+  return <article className="page arena-page info-page">
+    <ArenaHeader title={page.title} icon={page.icon} action={action}>{page.intro}</ArenaHeader>
+    <div className={about?'about-cards':'policy-rows'}>{page.sections.map(([Icon,title,body])=>
+      <section key={title} className="info-block"><span className="arena-icon"><Icon aria-hidden="true"/></span><div><h2>{title}</h2><p>{body}</p></div></section>)}</div>
+    <aside className="info-contact"><Mail aria-hidden="true"/><div><h2>{key==='privacy'?'Privacy questions':'Contact Null Origin'}</h2><a href="mailto:contact@nullorigin.live">contact@nullorigin.live</a></div></aside>
   </article>;
 }

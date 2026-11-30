@@ -3,17 +3,20 @@ import {createRoot} from 'react-dom/client';
 import {BrowserRouter,Link,Navigate,Route,Routes} from 'react-router-dom';
 import {AccountProvider,Profile,Login,EmailAction} from './account';
 import {EventsProvider,Competitions,Leaderboard} from './events';
+import {Settings2, Volume2} from 'lucide-react';
+import ArenaHeader from './ArenaHeader';
 import Shell from './Shell';
 import Home from './Home';
 import Info from './Info';
 import Quiz from './Quiz';
 import './forms.css';
+import './arena.css';
 const Admin=lazy(()=>import('./Admin'));
 const Certificates=lazy(()=>import('./Certificates'));
 const Verify=lazy(()=>import('./Verify'));
 function Settings(){
   const [audio,setAudio]=useState(()=>localStorage.getItem('origin-countdown-sound')!=='off');
-  return <section className="page narrow"><h1>Settings</h1><div className="panel stack"><label className="choice"><input type="checkbox" checked={audio} onChange={e=>{setAudio(e.target.checked);localStorage.setItem('origin-countdown-sound',e.target.checked?'on':'off')}}/>Play countdown sounds</label><Link to="/profile">Manage your profile</Link></div></section>;
+  return <section className="page narrow arena-page"><ArenaHeader title="Settings" icon={Settings2}/><div className="panel stack"><h2 className="board-kicker"><Volume2 aria-hidden="true"/>Quiz audio</h2><label className="choice"><input type="checkbox" checked={audio} onChange={e=>{setAudio(e.target.checked);localStorage.setItem('origin-countdown-sound',e.target.checked?'on':'off')}}/>Play countdown sounds</label><Link to="/profile">Manage your profile</Link></div></section>;
 }
 function Missing(){return <div className="panel stack"><h1>Page not found</h1><Link to="/">Return to overview</Link></div>}
 class Boundary extends React.Component{

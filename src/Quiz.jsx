@@ -3,6 +3,7 @@ import {Link,useParams} from 'react-router-dom';
 import {useAccount,Msg} from './account';
 import {useEvents} from './events';
 import {api,date,duration} from './client';
+import {Layers, ShieldAlert, Timer} from 'lucide-react';
 function sound(ctx,frequency){if(!ctx||ctx.state!=='running')return;const tone=ctx.createOscillator(),gain=ctx.createGain();tone.type='sine';tone.frequency.value=frequency;gain.gain.setValueAtTime(.055,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.17);tone.connect(gain);gain.connect(ctx.destination);tone.start();tone.stop(ctx.currentTime+.18)}
 export default function Quiz(){const {id}=useParams(),{user}=useAccount();return <Attempt key={id+':'+(user?.uid||'')} id={id}/>}
 function Attempt({id}){
@@ -55,13 +56,15 @@ function Attempt({id}){
  const retrySync=active.current?.nonce?<button onClick={sync}>Reconnect to attempt</button>:null;
  return <section className="page narrow"><p className="eyebrow">{e.mode==='practice'?'Practice arena':'Official competition'}</p><h1>{e.title}</h1><Msg>{msg}</Msg>{msg&&retrySync}
  {state?.status==='countdown'?<div className="panel countdown" aria-live="polite"><h2>Get ready</h2><strong>{Math.max(0,Math.ceil((state.begins-now)/1000))||'GO!'}</strong></div>:state?.status==='active'?<div className="panel stack quiz"><div className="actions spread"><strong>Question {state.index+1} of {e.count}</strong><span className="time">{Math.max(0,Math.ceil((state.expires-now)/1000))} sec</span></div>
- <progress value={state.index} max={e.count} aria-label="Quiz progress"/>{state.warnings>0&&<p className="notice" role="alert">Warning {state.warnings} of 2. A third incident ends this official attempt.</p>}
+ <progress value={state.index} max={e.count} aria-label="Quiz progress"/>{state.warnings>0&&<p className="notice" role="alert">Warning {state.warnings}/2. {state.warnings===2?'Next incident ends your attempt.':'Stay in the quiz tab.'}</p>}
  <fieldset disabled={busy||now>=state.expires}><legend>{state.question.text}</legend>{state.question.options.map((o,i)=><label className={'choice '+(i===option?'chosen':'')} key={i}><input type="radio" name="answer" checked={i===option} onChange={()=>setOption(i)}/><span>{o}</span></label>)}</fieldset>
  <button className="btn bottom" disabled={busy||option===null||now>=state.expires} onClick={answer}>{busy?'Saving…':state.index+1===e.count?'Submit Quiz':'Next'}</button></div>:
  state?<div className="panel stack"><h2>{state.status==='completed'?'Quiz complete':state.status==='disqualified'?'Disqualified':'Attempt abandoned'}</h2>
  {state.status==='completed'?<><p className="score">{state.score} / {e.count}</p><p>Total time · {duration(state.elapsed)}</p><p>Your submission is saved.</p><button onClick={async()=>{try{const r=await api(path+'/review');setReview(r.questions);setMsg('')}catch(err){setMsg(err.message)}}}>View answer review</button>{review?.map((q,i)=><div className="review" key={i}><strong>{i+1}. {q.text}</strong><p>Your answer · {q.options[q.chosenIndex]||'Not answered'}</p><p>Correct answer · {q.options[q.correctIndex]}</p></div>)}</>:<p>This attempt is closed and does not qualify for standings or certificates.</p>}
  {e.mode==='practice'?<button onClick={()=>start(true)} disabled={busy}>Practice again</button>:<Link className="btn" to={'/leaderboard/'+id}>View live rankings</Link>}</div>:
- <div className="panel stack"><h2>Tournament briefing</h2><p>{e.description}</p><p>{e.count} questions · {e.seconds} seconds each · {duration(e.count*e.seconds*1000)} maximum</p><p>Entry closes {date(e.closes)}. Start before closing to receive your full attempt.</p>
- <ul><li>Select an option and tap Next. On the final question, tap Submit Quiz.</li><li>Unconfirmed answers expire. You can only move forward.</li><li>Your score comes first in rankings. Faster total time breaks a tie.</li>{e.mode!=='practice'&&<li>Switching tabs, copying, cutting or pasting triggers a warning. A third incident disqualifies you from this event.</li>}</ul>
- {now>=e.closes?<p>This quiz is over.</p>:now<e.opens?<p>Entry opens {date(e.opens)}.</p>:!user?<Link className="btn" to={'/login?next='+encodeURIComponent(path)}>Sign in to enter</Link>:!profile||!user.emailVerified?<Link className="btn" to={'/profile?required=1&next='+encodeURIComponent(path)}>Complete profile and verify email</Link>:<button className="btn" onClick={()=>start()} disabled={busy}>{busy?'Starting…':'Start Quiz'}</button>}</div>}</section>
+ <div className="briefing panel stack"><h2>Before you start</h2>
+ <div className="briefing-stats"><span><Layers aria-hidden="true"/>{e.count} questions</span><span><Timer aria-hidden="true"/>{e.seconds}s per question</span></div>
+ <p>Choose an answer and tap Next. When time runs out, the quiz moves on.</p>
+ {e.mode!=='practice' && <div className="fair-play"><ShieldAlert aria-hidden="true"/><p><strong>Fair play</strong>Stay in this tab. No copying, cutting or pasting. Two warnings, then disqualification.</p></div>}
+  {now>=e.closes?<p>This quiz is over.</p>:now<e.opens?<p>Entry opens {date(e.opens)}.</p>:!user?<Link className="btn" to={'/login?next='+encodeURIComponent(path)}>Sign in to enter</Link>:!profile||!user.emailVerified?<Link className="btn" to={'/profile?required=1&next='+encodeURIComponent(path)}>Complete profile and verify email</Link>:<button className="btn" onClick={()=>start()} disabled={busy}>{busy?'Starting…':'Start Quiz'}</button>}</div>}</section>
 }

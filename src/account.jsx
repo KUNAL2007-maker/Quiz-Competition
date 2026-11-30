@@ -38,7 +38,7 @@ export function Login(){
     const email=String(data?.get('email')||'').trim(), password=data?.get('password');
     setMsg('');setBusy(true);
     try{
-      if(!auth)throw Error('Sign-in is awaiting Firebase configuration.');
+      if(!auth)throw Error('Sign-in is temporarily unavailable. Please try again later.');
       if(method!=='google' && mode==='reset'){
         await api('/mail/reset',{email});
         setMsg('If this address has an account, a reset email is on its way.');
@@ -132,7 +132,7 @@ export function Profile(){
          {complete&&<Link className="profile-link" to={competition}>Continue to competition <ArrowRight size={15} aria-hidden="true"/></Link>}
        </section>
        <section className="profile-card"><header className="profile-heading"><KeyRound aria-hidden="true"/><h2>Sign-in methods</h2></header>
-         <p>{[google&&'Google',password&&'Email and password'].filter(Boolean).join(' · ')||'Firebase account'}</p>
+         <p>{[google&&'Google',password&&'Email and password'].filter(Boolean).join(' · ')||'Verified account'}</p>
          {!user.emailVerified&&<div className="actions"><button disabled={busy} onClick={()=>job(async()=>{await api('/mail/verify',{});set('Verification email sent.')})}>Resend verification</button><button disabled={busy} onClick={()=>job(async()=>{await user.reload();await user.getIdToken(true);await refresh()})}>I verified my email</button></div>}
          {google&&!password&&<div className="profile-linking"><h3>Add password sign-in</h3>{!linkSent?<button disabled={busy} onClick={()=>job(async()=>{await reauthenticateWithPopup(user,new GoogleAuthProvider());await user.getIdToken(true);await api('/mail/link',{});setLink(true);set('Check your email for a six-digit code.')})}>Verify with Google and send code</button>:<form className="profile-form" onSubmit={e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));job(async()=>{await api('/mail/confirm',data);await user.reload();await refresh();setLink(false);set('Password linked. You can now use either sign-in method.')})}}>
            <label>Email code<input name="code" pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" required/></label><label>New password<input name="password" type="password" autoComplete="new-password" minLength="8" required/></label><button disabled={busy}>Set password</button></form>}</div>}

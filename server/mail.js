@@ -3,7 +3,7 @@ import {randomInt,randomBytes,createHmac,timingSafeEqual} from 'node:crypto';
 import {mutate,project,token} from './cloud.js';
 import {requireThat,digest,emailKey} from './domain.js';
 export function smtpTransport(){
-  requireThat(process.env.SMTP_HOST&&process.env.SMTP_USER&&process.env.SMTP_PASSWORD,503,'Email delivery is awaiting configuration.');
+  requireThat(process.env.SMTP_HOST&&process.env.SMTP_USER&&process.env.SMTP_PASSWORD,503,'Email is temporarily unavailable. Please try again.');
   const port=Number(process.env.SMTP_PORT||587);
   return nodemailer.createTransport({host:process.env.SMTP_HOST,port,secure:port===465,requireTLS:port!==465,auth:{user:process.env.SMTP_USER,pass:process.env.SMTP_PASSWORD},connectionTimeout:8000,socketTimeout:12000});
 }
@@ -18,7 +18,7 @@ export async function throttle(key,limit,windowMs){
     return {...v,count:v.count+1};
   });
 }
-function otpHash(uid,code,salt){requireThat(process.env.EMAIL_OTP_SECRET?.length>=32,503,'Account linking is awaiting configuration.');return createHmac('sha256',process.env.EMAIL_OTP_SECRET).update(uid+':'+salt+':'+code).digest('hex')}
+function otpHash(uid,code,salt){requireThat(process.env.EMAIL_OTP_SECRET?.length>=32,503,'Account linking is temporarily unavailable. Please try again.');return createHmac('sha256',process.env.EMAIL_OTP_SECRET).update(uid+':'+salt+':'+code).digest('hex')}
 export async function mailRoute(kind,b,user,ip){
   const email=kind==='reset'?emailKey(b.email):emailKey(user?.email);
   requireThat(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&email.length<=254,400,'Enter a valid email address.');
@@ -47,7 +47,7 @@ export async function mailRoute(kind,b,user,ip){
 }
 export async function sendFirebaseAction(kind, email, idToken) {
   const apiKey = process.env.VITE_FIREBASE_API_KEY;
-  requireThat(apiKey, 503, 'Email delivery is awaiting Firebase configuration.');
+  requireThat(apiKey, 503, 'Email is temporarily unavailable. Please try again.');
   const reset = kind === 'reset';
   requireThat(reset || (kind === 'verify' && idToken), 401, 'Sign in to verify your email.');
   const payload = reset ? {requestType: 'PASSWORD_RESET', email} : {requestType: 'VERIFY_EMAIL', idToken};
