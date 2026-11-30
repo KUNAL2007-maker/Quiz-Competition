@@ -4,6 +4,8 @@ import { ArrowRight, ShieldAlert, Trophy, UserCheck } from 'lucide-react';
 import { useEvents } from './events.jsx';
 import Symbol from './branding/Symbol';
 
+import Tagline from './branding/Tagline';
+
 const shortcuts = [
   { to: '/competitions', title: 'Browse Competitions', description: 'Browse upcoming and active quiz tournaments.', Icon: ShieldAlert },
   { to: '/leaderboard', title: 'Open Leaderboard', description: 'See live tournament rankings and final standings.', Icon: Trophy },
@@ -14,7 +16,7 @@ export default function Home() {
   return <div className="origin-home">
     <section className="origin-hero">
       <div className="origin-hero-copy">
-        <p className="origin-hero-kicker">Compete, Learn, Win</p>
+        <div className="overview-tagline"><Tagline/></div>
         <h1>ENTER THE ARENA</h1>
         <p className="overview-summary"><span className="overview-short">Enter a timed quiz, climb the leaderboard and earn your certificate.</span><span className="overview-full">Compete in real-time quiz tournaments across technology, science, cybersecurity, and specialized arenas. Challenge peers on the live leaderboard, earn certificates, and test your speed.</span></p>
         <div className="origin-actions"><Link className="origin-primary" to="/competitions">Browse Competitions <ArrowRight size={16} /></Link>

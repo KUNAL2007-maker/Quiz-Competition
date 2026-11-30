@@ -1,12 +1,14 @@
 import React,{createContext,useContext,useEffect,useState,useCallback,useRef} from 'react';
 import {Link,Navigate,useSearchParams} from 'react-router-dom';
-import {onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signInWithPopup,GoogleAuthProvider,signOut,applyActionCode,verifyPasswordResetCode,confirmPasswordReset,reauthenticateWithPopup} from 'firebase/auth';
+import {onIdTokenChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signInWithPopup,GoogleAuthProvider,signOut,applyActionCode,verifyPasswordResetCode,confirmPasswordReset,reauthenticateWithPopup} from 'firebase/auth';
 import {auth,api,friendly} from './client';
 import {browserLocalPersistence,browserSessionPersistence,inMemoryPersistence,setPersistence} from 'firebase/auth';
 import {afterLogin} from './access';
 import {ArrowRight, Circle, CircleCheck, Eye, EyeOff, Flag, KeyRound, LockKeyhole, Mail, ShieldCheck, UserRound} from 'lucide-react';
 import Symbol from './branding/Symbol';
 import {NullOriginLogo} from './branding/NullOriginLogo';
+import Tagline from './branding/Tagline';
+import {sessionDeadline} from '../shared/session.js';
 import './login.css';
 import './profile.css';
 const Context=createContext(null);
@@ -20,7 +22,43 @@ export function AccountProvider({children}){
     try{const val=await api('/me');if(id===epoch.current)set({user,profile:val.profile,admin:val.admin,loading:false,error:''})}
     catch(e){if(id===epoch.current)set({user,profile:null,admin:false,loading:false,error:friendly(e)})}
   },[]);
-  useEffect(()=>auth?onAuthStateChanged(auth,refresh):undefined,[refresh]);
+  useEffect(()=>{
+    if(!auth)return;
+    let timer, revision=0, current=null, deadline=Infinity, expired=false;
+    const signedOut={user:null,profile:null,admin:false,loading:false,error:''};
+    function checkExpiry(){
+      if(!current || auth.currentUser!==current || Date.now()<deadline || expired)return;
+      expired=true;
+      ++epoch.current;
+      set(signedOut);
+      signOut(auth).catch(()=>{expired=false;});
+    }
+    const unsubscribe=onIdTokenChanged(auth,async user=>{
+      const version=++revision;
+      if(user && current!==user){
+        ++epoch.current;
+        set({...signedOut,loading:true});
+      }
+      if(!user || !user.emailVerified){
+        clearTimeout(timer);current=null;deadline=Infinity;expired=false;
+        ++epoch.current;set(signedOut);return;
+      }
+      try{
+        const token=await user.getIdTokenResult();
+        if(version!==revision || auth.currentUser!==user)return;
+        const changed=current!==user;
+        clearTimeout(timer);current=user;deadline=sessionDeadline(token.claims);expired=false;
+        if(Date.now()>=deadline){checkExpiry();return;}
+        if(Number.isFinite(deadline))timer=setTimeout(checkExpiry,deadline-Date.now());
+        if(changed)await refresh();
+      }catch{
+        if(version===revision && current!==user){++epoch.current;set({...signedOut,error:'Reconnect to restore your sign-in.'});}
+      }
+    });
+    window.addEventListener('pageshow',checkExpiry);
+    document.addEventListener('visibilitychange',checkExpiry);
+    return ()=>{++revision;clearTimeout(timer);unsubscribe();window.removeEventListener('pageshow',checkExpiry);document.removeEventListener('visibilitychange',checkExpiry);};
+  },[refresh]);
   return <Context.Provider value={{...state,refresh}}>{children}</Context.Provider>
 }
 export function Msg({children}){return children?<p className="notice" role="status">{children}</p>:null}
@@ -92,7 +130,7 @@ export function Login(){
     <div className="login-brand-panel">
       <div className="login-brand"><NullOriginLogo aria-hidden="true"/> Null Origin</div>
       <div className="login-emblem"><div className="login-orbit" aria-hidden="true"/><Symbol/></div>
-      <div className="login-brand-title"><h2>Null<br/>Origin<span aria-hidden="true">.</span></h2><span>Compete, Learn, Win</span></div>
+      <div className="login-brand-title"><h2>Null<br/>Origin<span aria-hidden="true">.</span></h2><Tagline/></div>
     </div>
     <div className="login-form-panel"><div className="login-form-inner">
     <h1 id="login-heading">{mode==='signup'?'Create an account':mode==='reset'?'Reset your password':'Sign in'}</h1>

@@ -30,7 +30,7 @@
 .login-emblem .origin-symbol-fallback {inset:15% 22%;width:56%;height:70%;color:#c0e991;filter:drop-shadow(4px 8px 0 #243322)}
 .login-orbit {position:absolute;width:min(70%,270px);aspect-ratio:1;border:1px solid #cedca541;border-radius:50%}
 .login-orbit::after {content:"";position:absolute;inset:-8%;border:1px dashed #cedca525;border-radius:50%}
-.login-brand-title>span {font:600 .72rem/1.5 monospace;letter-spacing:.16em;text-transform:uppercase;color:#c8d6b9}
+.login-brand-title .brand-tagline {font-size:.74rem}
 .login-brand-title h2 {margin:.4rem 0 0;font-size:clamp(3.7rem,6vw,6.1rem);line-height:.83;letter-spacing:-.08em;font-weight:800}
 .login-brand-title h2 span {color:var(--accent)}
 .login-form-panel {display:grid;align-items:center;padding:clamp(1.4rem,4.3vw,4.8rem)}
@@ -69,7 +69,6 @@
   .login-emblem .origin-symbol {min-height:0;height:100%}
   .login-form-panel {padding:1.65rem clamp(1rem,5vw,2rem)}
 }
-.login-brand-title>span {display:block;margin-top:.85rem}
+.login-brand-title>.brand-tagline {margin-top:.85rem}
 .login-form-inner>.login-remember {margin:.2rem 0 .8rem;width:fit-content;min-height:32px;font-size:.88rem;cursor:pointer}
 @media(max-width:740px){.login-brand-title>span{margin:0}}
-

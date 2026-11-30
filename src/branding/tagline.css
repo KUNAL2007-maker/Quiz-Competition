@@ -1,0 +1,14 @@
+.brand-tagline {
+  display: inline-flex;
+  align-items: center;
+  gap: .48em;
+  font-family: inherit;
+  font-size: .66rem;
+  font-weight: 750;
+  letter-spacing: .075em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #c9d1c2;
+}
+.brand-tagline i { color: #a2c779; font-style: normal; font-weight: 500; }

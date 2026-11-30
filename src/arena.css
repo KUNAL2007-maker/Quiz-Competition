@@ -37,11 +37,18 @@
 .arena-icon { display:grid; flex:none; place-items:center; width:44px; height:44px; border:1px solid #49583a; background:#26321f; color:var(--lime); border-radius:12px; }
 .arena-icon svg { width:22px; height:22px; }
 .arena-empty .arena-icon { margin-bottom:.4rem; }.arena-empty p { max-width:48ch; }
-.ranking-filter { display:flex; align-items:center; gap:.7rem; min-width:0; }
-.ranking-filter label { color:#c5cdbb; font-size:.84rem; font-weight:600; }
-.ranking-select { display:inline-grid; align-items:center; min-width:0; max-width:min(25rem,100%); }
-.ranking-filter .ranking-select select { appearance:none; grid-area:1/1; min-height:44px; width:100%; padding:.5rem 2.4rem .5rem .85rem; border-color:#515e45; background:#20271b; color:#e7f2d9; border-radius:9px; text-overflow:ellipsis; cursor:pointer; }
-.ranking-select svg { grid-area:1/1; justify-self:end; margin-right:.8rem; pointer-events:none; color:var(--lime); }
+.ranking-filter { display:flex; align-items:center; gap:.8rem; min-width:0; }
+.ranking-filter label { color:#bec6b5; font-size:.86rem; font-weight:650; }
+.ranking-select { position:relative; width:clamp(12rem,30vw,20rem); min-width:0; }
+.ranking-filter #ranking-event {
+  appearance:none; display:block; width:100%; min-height:44px;
+  padding:.55rem 3.1rem .55rem .9rem; border:1px solid #536247;
+  border-radius:8px; background:#20251c; color:#edf3e5;
+  font-weight:650; text-overflow:ellipsis; white-space:nowrap; cursor:pointer;
+}
+.ranking-filter #ranking-event:focus-visible {outline:2px solid #a2cb70;outline-offset:2px}
+.ranking-select svg {position:absolute;right:0;top:50%;transform:translateY(-50%);
+  width:2.45rem;height:1.1rem;padding:0 .66rem;border-left:1px solid #48553c;pointer-events:none;color:#b9da94}
 .arena-board { overflow:hidden; }
 .board-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; padding:clamp(1rem,2.5vw,2rem); background:linear-gradient(105deg,#24291f,#1c2019); border-top:3px solid #91ba62; }
 .board-head>div { min-width:0; }
@@ -91,7 +98,6 @@
  .arena-heading::before{width:1.65rem;height:2px;margin-bottom:.6rem}.arena-heading p{margin-top:.4rem}
  .arena-art{display:grid;place-items:center;overflow:visible;mask-image:none;background:none;padding:6px}
  .arena-orbit{width:clamp(2.55rem,10vw,3.45rem);box-shadow:0 0 0 4px #95bc5714,0 0 0 5px #96be543b}
- .ranking-select{max-width:min(23rem,100%);flex:0 1 auto}
+ .ranking-select{width:min(19rem,100%);flex:0 1 19rem}
  .ranking-select select{font-size:1rem}
 }
-

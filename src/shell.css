@@ -4,12 +4,12 @@
 .origin-symbol-fallback {animation:origin-logo-turn 40s linear infinite}
 @media(prefers-reduced-motion:reduce){.origin-symbol-fallback{animation-duration:150s}}
 .shell-wordmark{display:grid;gap:.18rem;line-height:1.1}
-.shell-wordmark small{font-size:.64rem;color:#bac5ae;font-weight:550;letter-spacing:.045em}
+.shell-wordmark .brand-tagline{font-size:.57rem}
 .overview-short{display:none}
 @media(max-width:700px){
  .origin-home .origin-hero{grid-template-columns:minmax(0,1fr) clamp(4.25rem,19vw,6.25rem);gap:.55rem .65rem;padding:1.15rem;align-items:center}
  .origin-hero-copy{display:contents}
- .origin-hero-kicker{grid-column:1;grid-row:1;align-self:end}
+ .overview-tagline{grid-column:1;grid-row:1;align-self:end}
  .origin-hero h1{grid-column:1;grid-row:2;align-self:start;margin:0;font-size:clamp(1.8rem,7.2vw,2.8rem);line-height:1.02}
  .origin-hero>.origin-symbol{grid-column:2;grid-row:1 / 3;width:100%;height:auto;aspect-ratio:1}
  .overview-summary,.origin-hero .origin-actions{grid-column:1/-1}
@@ -20,4 +20,3 @@
  .origin-shortcut>svg{grid-row:1/3}.origin-shortcut p{grid-column:2}.origin-shortcut span{display:none}
  .origin-home .origin-event{display:flex;align-items:center;gap:.6rem}.origin-home .origin-event>div{flex:1;min-width:0;overflow-wrap:anywhere}
 }
-

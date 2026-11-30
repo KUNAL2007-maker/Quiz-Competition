@@ -9,6 +9,7 @@ import { useEvents } from './events.jsx';
 import { NullOriginLogo } from './branding/NullOriginLogo';
 import './index.css';
 import './shell.css';
+import Tagline from './branding/Tagline';
 
 const mainNav = [
   ['/', 'Overview', LayoutDashboard],
@@ -27,7 +28,7 @@ function MenuContent({ close, admin }) {
   const groups = [['Command Network', mainNav], ['Operator Dossier', profileNav]];
   if (admin) groups.unshift(['Administration', [['/admin', 'Admin Console', KeyRound]]]);
   return <>
-    <div className="origin-brand-row"><Link to="/" className="origin-brand" onClick={close}><NullOriginLogo /><span className="shell-wordmark">NULL ORIGIN<small>Compete, Learn, Win</small></span></Link>
+    <div className="origin-brand-row"><Link to="/" className="origin-brand" onClick={close}><NullOriginLogo /><span className="shell-wordmark">NULL ORIGIN<Tagline/></span></Link>
       {close && <button type="button" className="origin-icon" aria-label="Close navigation" onClick={close}><X /></button>}
     </div>
     <nav aria-label="Main navigation" className="origin-nav">
@@ -95,7 +96,7 @@ export default function Shell() {
       </header>
       <main id="origin-main" tabIndex="-1" className="origin-main"><Outlet /></main>
       <footer className="origin-footer">
-        <Link to="/" className="origin-brand"><NullOriginLogo /><span className="shell-wordmark">NULL ORIGIN<small>Compete, Learn, Win</small></span></Link>
+        <Link to="/" className="origin-brand"><NullOriginLogo /><span className="shell-wordmark">NULL ORIGIN<Tagline/></span></Link>
         <nav aria-label="Footer"><Link to="/about">About Us</Link><Link to="/privacy">Privacy Policy</Link><Link to="/terms">Terms & Conditions</Link><Link to="/refund">Refund Policy</Link></nav>
         <small>© {new Date().getFullYear()} Null Origin</small>
       </footer>
