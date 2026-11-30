@@ -113,5 +113,5 @@ export async function verify(id){
   requireThat(a?.status==='completed'&&!a.practice,404,'Certificate not found.');
   const e=await deck(a.eventId),rank=await place(a,e);
   requireThat(rank && (!id.endsWith('-E')||rank<=3),404,'Certificate not found.');
-  return {valid:true,eventTitle:e.title,type:id.endsWith('-E')?'excellence':'participation',issuedAt:e.closes,username:a.username};
+  return {valid:true,eventTitle:e.title,type:id.endsWith('-E')?'excellence':'participation',eventId:e.deleted?null:e.id,eventEndedAt:e.closes,username:a.username,rank,score:a.score,maxScore:e.questions.length,elapsed:a.elapsed};
 }

@@ -38,7 +38,12 @@ test('historical results omit keys, and a ranking alone cannot validate a certif
   for(const [id,count] of [['comp_cyber_defense_2026',321],['comp_1793963656835',83]]){
     const board=await dispatch('GET','board/'+id,{},null);
     assert.equal(board.rows.length,count);assert.equal(board.final,true);
-    assert.deepEqual(Object.keys(board.rows[0]).sort(),['elapsed','rank','score','username']);
+    assert.deepEqual(Object.keys(board.rows[0]).sort(),id==='comp_1793963656835'?['displayName','elapsed','rank','score','username']:['elapsed','rank','score','username']);
+    if(id==='comp_1793963656835'){
+      assert.ok(board.rows.some(r=>r.username==='shorya__jain'&&r.displayName.toLowerCase()==='shorya jain'));
+      assert.ok(board.rows.every(r=>r.username&&r.displayName));
+      assert.ok(!board.rows.some(r=>r.username==='aditi_deshmukh74'));
+    }
     await assert.rejects(dispatch('GET','admin/events/'+id,{},null),{status:401});
     assert.ok((await dispatch('GET','admin/events/'+id,{},host)).questions.length);
     await assert.rejects(dispatch('POST','admin/events/'+id,{action:'delete'},host),{status:409});

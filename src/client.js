@@ -8,7 +8,7 @@ export async function api(path,body){
   if(!pub&&auth?.currentUser)headers.Authorization='Bearer '+await auth.currentUser.getIdToken();
   if(body!==undefined)headers['Content-Type']='application/json';
   let res;try{res=await fetch('/api'+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(18000)})}catch{throw Error('Connection interrupted. Reconnect and try again.')}
-  const data=await res.json().catch(()=>({}));if(!res.ok)throw Error(data.error||'This service is temporarily unavailable.');
+  const data=await res.json().catch(()=>({}));if(!res.ok)throw Object.assign(Error(data.error||'This service is temporarily unavailable.'),{status:res.status});
   return data;
 }
 export function friendly(err){
