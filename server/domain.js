@@ -48,6 +48,7 @@ export function publicEvent(e){
 export function startAttempt(event,user,profile,now,nonce){
   requireThat(user.verified,403,'Verify your email before starting.');
   requireThat(profile?.fullName&&profile.phone,403,'Complete your profile before starting.');
+  requireThat(!event.stoppedAt&&!event.deleted,409,'This quiz is over.');
   requireThat(now>=event.opens&&now<event.closes,409,now<event.opens?'Entry has not opened yet.':'This quiz is over.');
   requireThat(event.mode!=='paid'||event.allowed.includes(digest(emailKey(user.email))),403,'This email is not on the paid entry list.');
   return {uid:user.uid,eventId:event.id,username:profile.username,fullName:profile.fullName,status:'active',practice:event.mode==='practice',index:0,opened:now,started:now,deadline:now+event.questions.length*event.seconds*1000,answers:[],elapsed:0,score:0,violations:[],nonce,lastSeenIndex:0};

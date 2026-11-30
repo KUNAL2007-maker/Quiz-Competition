@@ -1,6 +1,8 @@
 import {db,identify,mutate} from './cloud.js';
 import {emailKey,digest,requireThat,profileData,eventData,Fault} from './domain.js';
 import {deck,play,publish,board,standings,certificates,verify,stage,attemptId} from './competition.js';
+import {archiveDirectory,archiveSummary,archivedEvent,archivedBoard,verifyHistorical} from './archive.js';
+import {manage} from './manage.js';
 import {mailRoute} from './mail.js';
 async function parse(req){
   if(req.body!==undefined){const s=typeof req.body==='string'?req.body:JSON.stringify(req.body);requireThat(Buffer.byteLength(s)<600000,413,'Upload is too large.');return JSON.parse(s)}
@@ -11,9 +13,9 @@ async function parse(req){
 export async function dispatch(method,path,b,user,ip){
   const [key,id,op]=path.split('/').filter(Boolean);
   const get=method==='GET',post=method==='POST';
-  if(key==='events'&&get&&!id)return {events:await db.query('events',[],[['opens','DESCENDING']],500)};
-  if(key==='board'&&get){const e=await deck(id);const s=await board(e);return {rows:standings(s),final:s.final,updatedAt:s.checked}}
-  if(key==='verify'&&get)return verify(id);
+  if(key==='events'&&get&&!id)return {events:[...await db.query('events',[],[['opens','DESCENDING']],500),...archiveDirectory()].sort((a,b)=>b.opens-a.opens)};
+  if(key==='board'&&get){const archive=archivedEvent(id);if(archive)return archivedBoard(archive);const e=await deck(id);const s=await board(e);return {rows:standings(s),final:s.final,updatedAt:s.checked}}
+  if(key==='verify'&&get)return /^NO26-/i.test(id)?verifyHistorical(id):verify(id);
   if(key==='mail'&&id==='reset'&&post){await mailRoute(id,b,null,ip);return {ok:true}}
   requireThat(user,401,'Sign in to continue.');
   if(key==='mail'&&post&&id==='verify'){await mailRoute(id,b,user,ip);return {ok:true}}
@@ -21,11 +23,12 @@ export async function dispatch(method,path,b,user,ip){
   if(key==='me'&&get)return {admin:user.admin,profile:(await db.get('profiles/'+digest(user.uid)))?.data||null};
   if(key==='profile'&&post){const data=profileData(b,user.uid);await mutate('profiles/'+digest(user.uid),()=>data);return {profile:data}}
   if(key==='mail'&&post&&['link','confirm'].includes(id)){await mailRoute(id,b,user,ip);return {ok:true}}
+  if(key==='admin'&&id==='events'&&op){requireThat(user.admin,403,'Administrator access required.');const archive=archivedEvent(op);if(archive){requireThat(get,409,'This historical competition is read-only.');return {event:archiveSummary(archive),questions:archive.questions,locked:true,stopped:true,revision:0};}return manage(op,get?null:b);}
   if(key==='admin'&&post&&id==='events'){requireThat(user.admin,403,'Administrator access required.');return {event:await publish(eventData(b),b.requestId)}}
   if(key==='certificates'&&get)return {certificates:await certificates(user)};
   if(key==='quiz'&&id){
     const e=await deck(id);
-    if(post && !op)return play(e,user,b);
+    if(post && !op)return play(e,user,b,Date.now(),changes=>db.admit(e,changes));
     if(get && op==='review'){
       const a=(await db.get('attempts/'+attemptId(id,user.uid)))?.data;
       requireThat(a?.status==='completed'&&(a.practice||await stage(e)),403,'Answer review opens after the event finishes.');

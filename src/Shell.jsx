@@ -43,7 +43,7 @@ function SearchContent({ close }) {
   const [query, setQuery] = useState('');
   const { events = [], error } = useEvents();
   const needle = query.trim().toLowerCase();
-  const items = [...mainNav.map(([to, title]) => ({ to, title })), ...events.map(event => ({ to: '/quiz/' + event.id, title: event.title }))];
+  const items = [...mainNav.map(([to, title]) => ({ to, title })), ...events.map(event => ({ to: (event.archived?'/standings/':'/quiz/') + event.id, title: event.title }))];
   const matches = needle ? items.filter(({ title }) => title.toLowerCase().includes(needle)).slice(0, 12) : [];
   return <><div className="origin-dialog-heading"><h2>Search Null Origin</h2><button type="button" className="origin-icon" aria-label="Close search" onClick={close}><X /></button></div>
     <label className="origin-search-field"><Search size={18} /><input type="search" autoFocus aria-label="Search pages and competitions"

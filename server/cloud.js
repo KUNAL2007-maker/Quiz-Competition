@@ -96,9 +96,25 @@ async function call(path,body){
 }
 export const db={
   async get(path){const doc=await call(root()+'/'+path);return doc?{data:unpack(doc.fields),version:doc.updateTime}:null},
-  async write(changes){
-    const writes=changes.map(({path,data,version})=>({update:{name:root()+'/'+path,fields:fields(data)},currentDocument:version?{updateTime:version}:{exists:false},...(path.startsWith('attempts/')&&data.status==='completed'?{updateTransforms:[{fieldPath:'publishedAt',setToServerValue:'REQUEST_TIME'}]}:{})}));
-    return call(root()+':commit',{writes});
+  async write(changes,transaction){
+    const writes=changes.map(({path,data,version,remove})=>remove?{delete:root()+'/'+path,currentDocument:{updateTime:version}}:({update:{name:root()+'/'+path,fields:fields(data)},currentDocument:version?{updateTime:version}:{exists:false},...(path.startsWith('attempts/')&&data.status==='completed'?{updateTransforms:[{fieldPath:'publishedAt',setToServerValue:'REQUEST_TIME'}]}:{})}));
+    return call(root()+':commit',{writes,...(transaction?{transaction}:{})});
+  },
+  async admit(event,changes) {
+    const path='decks/'+event.id;
+    for(let retry=0;retry<4;retry++){
+      const {transaction}=await call(root()+':beginTransaction',{options:{readWrite:{}}});
+      try{
+        const [row]=await call(root()+':batchGet',{documents:[root()+'/'+path],transaction});
+        const doc=row?.found, current=unpack(doc?.fields);
+        requireThat(doc&&!current.deleted&&!current.stoppedAt&&(current.revision||0)===(event.revision||0),409,'Entry changed. Reopen the competition.');
+        const writes=current.started?changes:[...changes,{path,data:{...current,started:true},version:doc.updateTime}];
+        return await db.write(writes,transaction);
+      }catch(error){
+        await call(root()+':rollback',{transaction}).catch(()=>{});
+        if(error.status!==409||!error.message.startsWith('Concurrent change')||retry===3)throw error;
+      }
+    }
   },
   async query(collection,filters=[],order=[],limit=500,select){
     const where=filters.map(([key,op,value])=>({fieldFilter:{field:{fieldPath:key},op,value:encode(value)}}));

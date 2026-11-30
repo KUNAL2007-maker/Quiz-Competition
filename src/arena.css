@@ -38,7 +38,7 @@
 .arena-icon svg { width:22px; height:22px; }
 .arena-empty .arena-icon { margin-bottom:.4rem; }.arena-empty p { max-width:48ch; }
 .ranking-filter { display:flex; align-items:center; gap:.8rem; min-width:0; }
-.ranking-filter label { color:#bec6b5; font-size:.86rem; font-weight:650; }
+.ranking-filter label { flex:none; white-space:nowrap; color:#bec6b5; font-size:.86rem; font-weight:650; }
 .ranking-select { position:relative; width:clamp(12rem,30vw,20rem); min-width:0; }
 .ranking-filter #ranking-event {
   appearance:none; display:block; width:100%; min-height:44px;
@@ -101,3 +101,8 @@
  .ranking-select{width:min(19rem,100%);flex:0 1 19rem}
  .ranking-select select{font-size:1rem}
 }
+@media(max-width:540px){
+ .ranking-filter {display:grid;grid-template-columns:minmax(0,1fr);gap:.35rem}
+ .ranking-select {width:100%;max-width:100%}
+}
+

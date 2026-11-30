@@ -32,7 +32,7 @@ export default function Home() {
     <section aria-labelledby="origin-competitions"><div className="origin-heading-line"><h2 id="origin-competitions">Active Competition Overview</h2><Link to="/competitions">View Directory</Link></div>
       {error ? <div className="origin-empty" role="status"><h3>Competition directory unavailable</h3><p>Open the directory to try again.</p><Link to="/competitions">Open competitions <ArrowRight size={14} /></Link></div> :
         loading && !events.length ? <div className="origin-empty" role="status">Loading competitions…</div> :
-        events.length ? <div className="origin-events">{events.slice(0, 6).map(event => <Link className="origin-event" key={event.id} to={'/quiz/' + event.id}>
+        events.length ? <div className="origin-events">{events.slice(0, 6).map(event => <Link className="origin-event" key={event.id} to={(event.archived?'/standings/':'/quiz/') + event.id}>
           <ShieldAlert size={19} /><div><h3>{event.title}</h3><span>Competition details</span></div><ArrowRight size={16} /></Link>)}</div> :
         <div className="origin-empty"><ShieldAlert aria-hidden="true" size={28} /><h3>No competitions scheduled</h3>
           <p>New tournaments appear here when the host publishes them.</p><Link to="/competitions">Explore Competitions <ArrowRight size={14} /></Link></div>}

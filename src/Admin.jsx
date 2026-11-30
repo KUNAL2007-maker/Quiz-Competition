@@ -1,4 +1,4 @@
-import React, {useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Link} from 'react-router-dom';
 import {useAccount} from './account';
 import {api} from './client';
@@ -30,9 +30,61 @@ function Question({question, number, update, remove}) {
   </fieldset>;
 }
 
+function ManageCompetition({id, onSaved, onDeleted, onCopy}) {
+  const [record,setRecord]=useState(null), [rows,setRows]=useState([]), [error,setError]=useState(''), [busy,setBusy]=useState(false);
+  const [reload,setReload]=useState(0), [confirm,setConfirm]=useState(''), [message,setMessage]=useState('');
+  useEffect(()=>{
+    let active=true;setRecord(null);setError('');setConfirm('');
+    api('/admin/events/'+id).then(r=>{if(active){setRecord(r);setRows(r.questions.map(makeRow));}})
+      .catch(e=>active&&setError(e.message));
+    return ()=>{active=false};
+  },[id,reload]);
+  const localDate=ms=>{const d=new Date(ms);return new Date(ms-d.getTimezoneOffset()*60000).toISOString().slice(0,16)};
+  async function save(action,fields){
+    if(busy)return;setBusy(true);setError('');setMessage('');
+    try{
+      const body={action,revision:record.revision};
+      if(action==='edit')Object.assign(body,{title:fields.get('title'),description:fields.get('description'),
+        opens:new Date(fields.get('opens')).getTime(),closes:new Date(fields.get('closes')).getTime(),
+        seconds:Number(fields.get('seconds')),questions:readyQuestions(rows)});
+      const r=await api('/admin/events/'+id,body);
+      if(r.deleted){onDeleted(id);return;}
+      onSaved(r.event);setMessage(action==='stop'?'Entry stopped. Current participants can finish.':'Changes saved.');
+      setReload(x=>x+1);
+    }catch(e){setError(e.message)}finally{setBusy(false);setConfirm('')}
+  }
+  const locked=record&&(record.locked||record.stopped||Date.now()>=record.event.closes);
+  return <div className="stack">{message&&<p role="status">{message}</p>}{error&&<p role="alert" className="notice">{error}</p>}
+    {!record?(error?<button type="button" onClick={()=>setReload(x=>x+1)}>Retry</button>:<p role="status">Loading questions…</p>):<>
+      <h3>{record.event.title}</h3>
+      <form onSubmit={e=>{e.preventDefault();save('edit',new FormData(e.currentTarget))}}>
+        <fieldset className="admin-form stack" disabled={busy || locked}>
+          {!locked&&<><label>Competition title<input name="title" defaultValue={record.event.title} required maxLength={120}/></label>
+          <label>Description<textarea name="description" defaultValue={record.event.description} maxLength={1500}/></label>
+          <div className="form-split"><label>Entry opens<input name="opens" type="datetime-local" defaultValue={localDate(record.event.opens)} required/></label>
+          <label>Last entry<input name="closes" type="datetime-local" defaultValue={localDate(record.event.closes)} required/></label></div>
+          <label>Seconds per question<input name="seconds" type="number" min="5" max="300" defaultValue={record.event.seconds} required/></label></>}
+          {locked?rows.map((q,i)=><details key={q.key} className="admin-read"><summary>{i+1}. {q.text}</summary>
+            <ol type="A">{q.options.map((o,j)=><li key={j}>{o}{j===q.correctIndex&&<strong> · Correct answer</strong>}</li>)}</ol></details>):
+            rows.map((q,i)=><Question key={q.key} number={i+1} question={q} update={patch=>setRows(v=>v.map(a=>a.key===q.key?{...a,...patch}:a))}
+              remove={key=>setRows(v=>v.filter(a=>a.key!==key))}/>)}
+          {!locked&&<div className="actions"><button type="button" disabled={rows.length>=100} onClick={()=>setRows(v=>[...v,makeRow()])}>Add question</button><button className="btn">Save changes</button></div>}
+        </fieldset>
+      </form>
+      {locked&&<p>{record.event.archived?'Historical question bank.':'Questions are read-only after the first attempt or the close of entry.'}</p>}
+      <button type="button" disabled={busy} onClick={()=>onCopy(rows)}>Copy questions to new competition</button>
+      {!record.event.archived&&<div className="actions">{!confirm?<>{record.event.closes>Date.now()&&<button disabled={busy} onClick={()=>setConfirm('stop')}>Stop entry</button>}
+        <button disabled={busy} onClick={()=>setConfirm('delete')}>Delete competition</button></>:<>
+        <p>{confirm==='stop'?'Close entry now? Students already taking the quiz can finish.':'Remove this competition from the directory? Earned certificates are retained.'}</p>
+        <button disabled={busy} onClick={()=>save(confirm)}>{confirm==='stop'?'Confirm stop':'Confirm deletion'}</button>
+        <button disabled={busy} onClick={()=>setConfirm('')}>Cancel</button></>}</div>}
+    </>}</div>;
+}
+
 export default function Admin() {
   const {admin, user, loading} = useAccount();
-  const {onPublished} = useEvents();
+  const {events,onPublished,onRemoved} = useEvents();
+  const [managed,setManaged]=useState(''),[deleted,setDeleted]=useState('');
   const [mode, setMode] = useState('open');
   const [source, setSource] = useState('manual');
   const [rows, setRows] = useState(() => [makeRow()]);
@@ -106,10 +158,16 @@ export default function Admin() {
 
   return <section className="page narrow admin-page">
     <p className="eyebrow">Tournament operations</p><h1>Admin console</h1>
+    <section className="panel stack"><h2>Manage competitions</h2>
+      <label>Published competition<select value={managed} onChange={e=>{setManaged(e.target.value);setDeleted('')}}><option value="">Choose a competition</option>
+        {events.map(e=><option key={e.id} value={e.id}>{e.title}</option>)}</select></label>
+      {deleted&&<p role="status">{deleted}</p>}
+      {managed&&<ManageCompetition key={managed} id={managed} onSaved={onPublished} onCopy={items=>{setRows(items.map(({text,options,correctIndex})=>makeRow({text,options:[...options],correctIndex})));setSource('manual');setError('');document.getElementById('competition-create').scrollIntoView();}} onDeleted={id=>{onRemoved(id);setManaged('');setDeleted('Competition removed from the directory.')}}/>}
+    </section>
     {published && <div className="panel stack" role="status"><h2>{published.title} published</h2>
       <p>{published.count} {published.count === 1 ? 'question' : 'questions'} · {published.seconds} seconds each</p>
       <Link to={'/quiz/' + published.id}>View competition</Link></div>}
-    <form onSubmit={publish}><fieldset className="admin-form stack" disabled={!!busy}>
+    <form id="competition-create" onSubmit={publish}><fieldset className="admin-form stack" disabled={!!busy}>
       <section className="panel stack"><h2>Competition details</h2>
         <label>Competition title<input required name="title" maxLength="120"/></label>
         <label>Description<textarea name="description" maxLength="1500"/></label>
@@ -139,7 +197,7 @@ export default function Admin() {
           <label>Question list<textarea rows="9" value={json} spellCheck={false} onChange={e => setJson(e.target.value)}/></label>
           <small>Upload or paste an array with text, options and correctIndex for each question. Use 0 for option A. Switch to manual entry to review or edit your import.</small>
         </>}
-        <p>Check the schedule and correct answers before publishing. Publishing locks the question set.</p>
+        <p>Check the schedule and correct answers before publishing. You can edit questions until the first participant starts or entry closes.</p>
         {error && <p className="notice" role="alert">{error}</p>}
         <button type="submit" className="btn">{busy || 'Publish competition'}</button>
       </section>

@@ -1,0 +1,42 @@
+[
+  {
+    "id": "NO26-EXC-001-KB",
+    "holder": "Kunal Bankhele",
+    "eventTitle": "Cyber Defense Challenge 2026",
+    "type": "excellence",
+    "rankLabel": "1st Place",
+    "issuedAt": 1795454463001
+  },
+  {
+    "id": "NO26-EXC-784-AA",
+    "holder": "Ashaz Ansari",
+    "eventTitle": "Cyber Security Quiz 2026",
+    "type": "excellence",
+    "rankLabel": "1st Place",
+    "issuedAt": 1794211351287
+  },
+  {
+    "id": "NO26-EXC-593-KS",
+    "holder": "Keerthana K",
+    "eventTitle": "Cyber Security Quiz 2026",
+    "type": "excellence",
+    "rankLabel": "1st Runner Up",
+    "issuedAt": 1794211385156
+  },
+  {
+    "id": "NO26-EXC-041-CK",
+    "holder": "Chayesh Kumar",
+    "eventTitle": "Cyber Security Quiz 2026",
+    "type": "excellence",
+    "rankLabel": "2nd Runner Up",
+    "issuedAt": 1794211410890
+  },
+  {
+    "id": "NO26-PRT-001-KB",
+    "holder": "Kunal Bankhele",
+    "eventTitle": "Cyber Defense Challenge 2026",
+    "type": "participation",
+    "rankLabel": "",
+    "issuedAt": 1794484800000
+  }
+]

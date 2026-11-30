@@ -26,8 +26,7 @@ export const CertificateArtwork = forwardRef(function CertificateArtwork({ cert 
   const excellent = cert.type === 'excellence';
   const title = awardName(cert.type);
   const content = useMemo(() => {
-    const base = import.meta.env.VITE_PUBLIC_ORIGIN || window.location.origin;
-    const verifyUrl = new URL('/verify/' + encodeURIComponent(cert.id), base);
+    const verifyUrl = new URL('/verify/' + encodeURIComponent(cert.id), 'https://www.nullorigin.live');
     const qr = qrcode(0, 'M');
     qr.addData(verifyUrl.href);
     qr.make();

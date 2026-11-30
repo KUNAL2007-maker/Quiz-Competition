@@ -5,3 +5,7 @@
 .admin-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: .8rem; }
 .admin-question-footer { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; justify-content: space-between; }
 .admin-page .notice[role="alert"] { border-color: #eda786; }
+.admin-read { border:1px solid #424a37; padding:.8rem; border-radius:8px; }
+.admin-read summary {cursor:pointer; font-weight:650}
+.admin-read ol {padding-inline-start:1.8rem;list-style:upper-alpha}
+.admin-read strong {color:#bbe490}

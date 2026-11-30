@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Link,useParams} from 'react-router-dom';
+import {Link,Navigate,useParams} from 'react-router-dom';
 import {useAccount,Msg} from './account';
 import {useEvents} from './events';
 import {api,date,duration} from './client';
@@ -28,7 +28,7 @@ function Attempt({id}){
    return enqueue(async()=>{const a=active.current;if(a?.nonce){await flush(a);apply(await api(path,{action:'sync',nonce:a.nonce}))}}).finally(()=>{inFlight.current=false});
  }
  useEffect(()=>{mounted.current=true;let alive=true;
-   if(user){api(path).then(async r=>{if(!alive)return;if(r.attempt){active.current=r.attempt;await sync()}}).catch(err=>alive&&setMsg(err.message)).finally(()=>alive&&setLoaded(true))}else setLoaded(true);
+   if(user && !e?.archived){api(path).then(async r=>{if(!alive)return;if(r.attempt){active.current=r.attempt;await sync()}}).catch(err=>alive&&setMsg(err.message)).finally(()=>alive&&setLoaded(true))}else setLoaded(true);
    return()=>{mounted.current=false;alive=false;audio.current?.close().catch(()=>{})}},[id,user?.uid]);
  useEffect(()=>{if(!['active','countdown'].includes(state?.status))return;
   const timer=setInterval(()=>{const now=Date.now()+clock.current;setTick(n=>n+1);
@@ -52,6 +52,7 @@ function Attempt({id}){
  async function answer(){if(busy||option===null)return;const shown=active.current;setBusy(true);await enqueue(async()=>{await flush(shown);apply(await api(path,{action:'answer',nonce:shown.nonce,index:shown.index,option}))});setBusy(false)}
  const now=Date.now()+clock.current;
  if(loading||authLoading||!loaded)return <p role="status">Loading competition…</p>;
+ if(e?.archived)return <Navigate to={'/standings/'+e.id} replace/>;
  if(!e)return <section className="page"><h1>Competition unavailable</h1><Msg>{dirError}</Msg><Link to="/competitions">Browse competitions</Link></section>;
  const retrySync=active.current?.nonce?<button onClick={sync}>Reconnect to attempt</button>:null;
  return <section className="page narrow"><p className="eyebrow">{e.mode==='practice'?'Practice arena':'Official competition'}</p><h1>{e.title}</h1><Msg>{msg}</Msg>{msg&&retrySync}

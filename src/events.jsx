@@ -16,17 +16,18 @@ export function EventsProvider({children}){
    recentlyPublished.current.set(event.id,event);
    set(s=>({...s,events:sorted([event,...s.events.filter(e=>e.id!==event.id)]),loading:false}));
  };
+ const onRemoved=id=>{recentlyPublished.current.delete(id);set(s=>({...s,events:s.events.filter(e=>e.id!==id)}))};
  const refresh=useCallback(async()=>{try{
    const r=await api('/events');
    for(const event of r.events)recentlyPublished.current.delete(event.id);
    set({events:sorted([...r.events,...recentlyPublished.current.values()]),error:'',loading:false});
  }catch(e){set(s=>({...s,error:e.message,loading:false}))}},[]);
  useEffect(()=>{if(!needsEvents)return;refresh();const tick=()=>{if(document.visibilityState==='visible')refresh()};const id=setInterval(tick,60000);return()=>clearInterval(id)},[refresh,needsEvents]);
- return <Events.Provider value={{...state,refresh,onPublished}}>{children}</Events.Provider>
+ return <Events.Provider value={{...state,refresh,onPublished,onRemoved}}>{children}</Events.Provider>
 }
 const statusLabel = {open:'Open now', upcoming:'Upcoming', closed:'Entry closed'};
 const entryLabel = {open:'Open entry', paid:'Invitation only', practice:'Practice'};
-const phase = (event, now) => now < event.opens ? 'upcoming' : now < event.closes ? 'open' : 'closed';
+const phase = (event, now) => now >= event.closes ? 'closed' : now < event.opens ? 'upcoming' : 'open';
 
 function EventCard({event, status}) {
   const live = status === 'open';
@@ -35,8 +36,8 @@ function EventCard({event, status}) {
     <h2>{event.title}</h2>{event.description && <p>{event.description}</p>}
     <div className="ticket-specs"><span><Layers/>{event.count} questions</span><span><Timer/>{event.seconds}s each</span></div>
     <dl className="ticket-dates"><div><dt>Opens</dt><dd>{date(event.opens)}</dd></div><div><dt>Entry closes</dt><dd>{date(event.closes)}</dd></div></dl>
-    <div className="ticket-actions"><Link className="btn" to={'/quiz/'+event.id}>{live?'Enter quiz':status==='upcoming'?'View details':'Attempt details'} <ArrowRight/></Link>
-      {event.mode !== 'practice' && <Link className="arena-text-link" to={'/standings/'+event.id}><Trophy/>Standings</Link>}</div>
+    <div className="ticket-actions">{!event.archived&&<Link className="btn" to={'/quiz/'+event.id}>{live?'Enter quiz':status==='upcoming'?'View details':'Attempt details'} <ArrowRight/></Link>}
+      {event.mode !== 'practice' && <Link className={event.archived?'btn':'arena-text-link'} to={'/standings/'+event.id}><Trophy/>Standings</Link>}</div>
   </article>;
 }
 
@@ -53,7 +54,7 @@ export function Competitions() {
   return <section className="page arena-page"><ArenaHeader title="Competitions" icon={Flag}>Find a quiz, check the entry window and take your place.</ArenaHeader>
     {error && <div className="actions"><Msg>{error}</Msg><button onClick={refresh}>Try again</button></div>}
     {loading ? <p role="status">Loading competitions…</p> : events.length ? <>
-      <div className="arena-filters" role="group" aria-label="Filter competitions">{Object.entries({all:'All competitions', open:'Open now', upcoming:'Upcoming', closed:'Entry closed'}).map(([key,label]) =>
+      <div className="arena-filters" role="group" aria-label="Filter competitions">{Object.entries({all:'All competitions', open:'Open now', upcoming:'Upcoming', closed:'History'}).map(([key,label]) =>
         <button key={key} type="button" aria-pressed={key===filter} onClick={()=>setFilter(key)}>{label}</button>)}</div>
       {matching.length ? <div className="arena-grid">{matching.map(e=><EventCard key={e.id} event={e} status={phase(e,now)}/>)}</div> :
         <EmptyState icon={CalendarDays} title="No matching competitions">Choose another filter to see more events.</EmptyState>}
@@ -81,13 +82,14 @@ function CompetitionBoard({event}) {
   const list=result?.rows||[], pages=Math.max(1,Math.ceil(list.length/25)), current=Math.min(page,pages-1);
   return <section className="arena-board" aria-labelledby="board-title">
     <div className="board-head"><div><div className="board-kicker"><Trophy/>{result?.final?'Final standings':Date.now()<event.opens?'Upcoming competition':'Competition standings'}</div>
-      <h2 id="board-title">{event.title}</h2></div>{result && <span className="board-count">{list.length} {list.length===1?'finisher':'finishers'}</span>}</div>
+      <h2 id="board-title">{event.title}</h2></div>{result && <span className="board-count">{list.length} {event.archived?'archived entries':list.length===1?'finisher':'finishers'}</span>}</div>
+    {event.archived&&<p className="board-notice">{event.description}</p>}
     {error && <div className="board-notice"><Msg>{error}</Msg><button onClick={()=>setRetry(x=>x+1)}>Retry rankings</button></div>}
     {list.length ? <><table className="arena-table"><caption className="arena-sr">Rankings for {event.title}. Higher scores rank first. Faster times break ties.</caption>
       <thead><tr>{['Rank','Username','Score','Time'].map(col=><th scope="col" key={col}>{col}</th>)}</tr></thead>
       <tbody>{list.slice(current*25,current*25+25).map((row,i)=><tr key={current*25+i} className={row.rank===1?'first-place':''}>
         <td><span className={'rank-token rank-'+Math.min(row.rank,4)}>{row.rank<=3 && <Medal aria-hidden="true"/>}{row.rank}</span></td>
-        <th scope="row">{row.username}</th><td className="board-score">{row.score}<small>/{event.count}</small></td><td>{duration(row.elapsed)}</td></tr>)}</tbody></table>
+        <th scope="row">{row.username}</th><td className="board-score">{row.score}<small>/{event.maxScore||event.count}</small></td><td>{duration(row.elapsed)}</td></tr>)}</tbody></table>
       {pages>1 && <nav className="board-pages" aria-label="Leaderboard pages"><button disabled={!current} onClick={()=>setPage(current-1)}>Previous</button><span>Page {current+1} of {pages}</span><button disabled={current+1===pages} onClick={()=>setPage(current+1)}>Next</button></nav>}
       </> : result ? <EmptyState icon={Medal} title={result.final?'No finishers':'No scores yet'}>{result.final?'No participants finished this competition.':'Rankings appear as participants finish.'}</EmptyState> : !error && <p className="board-notice" role="status">Loading rankings…</p>}
   </section>;

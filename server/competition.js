@@ -1,14 +1,11 @@
 import {randomUUID} from 'node:crypto';
 import {db,mutate} from './cloud.js';
 import {requireThat,Fault,digest,emailKey,idOK,publicEvent,startAttempt,act,view,ranked} from './domain.js';
-const decks=new Map();
 export async function deck(id){
   requireThat(idOK(id),400,'Invalid competition.');
-  if(decks.has(id))return decks.get(id);
   const e=(await db.get('decks/'+id))?.data;
   requireThat(e,404,'Competition not found.');
-  if(decks.size>=16)decks.delete(decks.keys().next().value);
-  decks.set(id,e);return e;
+  return e;
 }
 export async function publish(event,requestId){
   if(requestId!==undefined)requireThat(typeof requestId==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestId),400,'Invalid publication request.');
@@ -25,7 +22,7 @@ export async function publish(event,requestId){
   return summary;
 }
 export const attemptId=(eventId,uid)=>digest('attempt',eventId,uid);
-export async function play(e,u,b,now=Date.now()){
+export async function play(e,u,b,now=Date.now(),admit=changes=>db.write(changes)){
   const id=attemptId(e.id,u.uid),path='attempts/'+id;
   if(b.action==='start'){
     const existing=await db.get(path);
@@ -40,9 +37,9 @@ export async function play(e,u,b,now=Date.now()){
     a.lastSeenIndex=-1;
     const writes=[{path,data:a,version:existing?.version}];
     if(!existing&&!a.practice)writes.push({path:'entries/'+digest(e.id,emailKey(u.email)),data:{uid:u.uid}});
-    try{await db.write(writes)}catch(error){
+    try{await admit(writes)}catch(error){
       if(error.status!==409)throw error;
-      const saved=await db.get(path);requireThat(saved,409,'This email already used its entry.');return view(saved.data,e);
+      const saved=await db.get(path);if(!saved && !error.message.startsWith('Concurrent') && error.message!=='Already exists')throw error;requireThat(saved,409,'This email already used its entry.');return view(saved.data,e);
     }
     return view(a,e);
   }
