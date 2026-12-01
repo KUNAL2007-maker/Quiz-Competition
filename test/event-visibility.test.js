@@ -11,7 +11,8 @@ test('official competitions go live at opening and move to history at entry clos
     assert.equal(eventPhase(event,now),status);
     assert.equal(liveCompetitions([event],now).length,status==='open'?1:0);
     assert.equal(directoryEvents([event],'current',now).length,status==='closed'?0:1);
-    assert.equal(directoryEvents([event],'history',now).length,status==='closed'?1:0);
+    assert.equal(directoryEvents([event],'finished',now).length,status==='closed'?1:0);
+    assert.equal(directoryEvents([event],'all',now).length,1);
   }
 });
 
@@ -25,12 +26,18 @@ test('only currently running official events appear in live selectors',()=>{
   assert.deepEqual(liveCompetitions(events,150),[event,paid]);
   assert.deepEqual(directoryEvents(events,'open',150),[event,paid,practice]);
   assert.deepEqual(directoryEvents(events,'upcoming',150),[scheduled]);
-  assert.deepEqual(directoryEvents(events,'history',150),[...archive,stopped]);
+  assert.deepEqual(directoryEvents(events,'history',150),archive);
+  assert.deepEqual(directoryEvents(events,'finished',150),[stopped]);
   assert.equal(nextBoundary(events,99),100);
   assert.equal(nextBoundary(events,150),200);
   assert.equal(nextBoundary(events,200),300);
   assert.equal(nextBoundary(events,400),resultsReleaseAt(stopped));
-  assert.equal(nextBoundary(events,resultsReleaseAt(scheduled)),Infinity);
+  const day=86400000;
+  assert.equal(nextBoundary(events,resultsReleaseAt(scheduled)),145+day);
+  assert.deepEqual(directoryEvents(events,'history',day+145),[...archive,stopped]);
+  assert.deepEqual(directoryEvents([event],'finished',day+199),[event]);
+  assert.deepEqual(directoryEvents([event],'finished',day+200),[]);
+  assert.deepEqual(directoryEvents([event],'history',day+200),[event]);
 });
 
 test('each closed competition has its own twelve-hour window; open competitions take priority',()=>{

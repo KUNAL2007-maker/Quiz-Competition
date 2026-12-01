@@ -20,7 +20,9 @@ export function AccountProvider({children}){
     set({user,profile:null,admin:false,loading:!!user,error:''});
     if(!user)return;
     try{const val=await api('/me');if(id===epoch.current)set({user,profile:val.profile,admin:val.admin,loading:false,error:''})}
-    catch(e){if(id===epoch.current)set({user,profile:null,admin:false,loading:false,error:friendly(e)})}
+    catch(e){if(id!==epoch.current)return;
+      if(e.status===401 || e.status===403){set({user:null,profile:null,admin:false,loading:false,error:friendly(e)});await signOut(auth);return}
+      set({user,profile:null,admin:false,loading:false,error:friendly(e)})}
   },[]);
   useEffect(()=>{
     if(!auth)return;
@@ -49,7 +51,7 @@ export function AccountProvider({children}){
         const changed=current!==user;
         clearTimeout(timer);current=user;deadline=sessionDeadline(token.claims);expired=false;
         if(Date.now()>=deadline){checkExpiry();return;}
-        if(Number.isFinite(deadline))timer=setTimeout(checkExpiry,deadline-Date.now());
+        if(Number.isFinite(deadline))timer=setTimeout(checkExpiry,Math.max(0,deadline-Date.now()));
         if(changed)await refresh();
       }catch{
         if(version===revision && current!==user){++epoch.current;set({...signedOut,error:'Reconnect to restore your sign-in.'});}
@@ -136,7 +138,7 @@ export function Login(){
     <h1 id="login-heading">{mode==='signup'?'Create an account':mode==='reset'?'Reset your password':'Sign in'}</h1>
     <p className="login-intro">{mode==='signup'?'Join Null Origin to enter quiz competitions.':mode==='reset'?'Enter the email address you use for Null Origin.':'Enter the competition with your Null Origin account.'}</p>
     <Msg>{msg}</Msg>
-    {mode!=='reset'&&<><label className="login-remember"><input type="checkbox" disabled={busy} checked={remember} onChange={e=>rememberDevice(e.target.checked)}/>Remember me on this device</label><button className="login-google" type="button" disabled={busy||restoring||prepared!==remember} onClick={e=>submit(e,'google')}><span aria-hidden="true" className="google-letter">G</span>Continue with Google</button><div className="login-divider"><span>or use email</span></div></>}
+    {mode!=='reset'&&<><label className="login-remember"><input type="checkbox" disabled={busy} checked={remember} onChange={e=>rememberDevice(e.target.checked)}/>Remember this browser for 3 days</label><button className="login-google" type="button" disabled={busy||restoring||prepared!==remember} onClick={e=>submit(e,'google')}><span aria-hidden="true" className="google-letter">G</span>Continue with Google</button><div className="login-divider"><span>or use email</span></div></>}
     <form className="login-form" onSubmit={e=>submit(e,e.nativeEvent.submitter?.value)}>
       <label htmlFor="access-email">Email address</label>
       <div className="login-field"><Mail size={17} aria-hidden="true"/><input id="access-email" name="email" type="email" autoComplete="email" required/></div>

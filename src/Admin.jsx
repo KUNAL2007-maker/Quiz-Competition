@@ -44,6 +44,7 @@ function ManageCompetition({id, onSaved, onDeleted, onCopy}) {
     if(busy)return;setBusy(true);setError('');setMessage('');
     try{
       const body={action,revision:record.revision};
+      if(action==='registration')Object.assign(body,{emails:fields.get('emails').split(/[\s,;]+/).filter(Boolean),registrationUrl:fields.get('registrationUrl')});
       if(action==='edit')Object.assign(body,{title:fields.get('title'),description:fields.get('description'),
         opens:new Date(fields.get('opens')).getTime(),closes:new Date(fields.get('closes')).getTime(),
         seconds:Number(fields.get('seconds')),questions:readyQuestions(rows)});
@@ -72,6 +73,13 @@ function ManageCompetition({id, onSaved, onDeleted, onCopy}) {
         </fieldset>
       </form>
       {locked&&<p>{record.event.archived?'Historical question bank.':'Questions are read-only after the first attempt or the close of entry.'}</p>}
+      {record.event.mode==='paid'&&!record.stopped&&Date.now()<record.event.closes &&
+        <form className="admin-form stack" onSubmit={e=>{e.preventDefault();save('registration',new FormData(e.currentTarget))}}>
+          <h3>Paid registration</h3>
+          <label>Registration link<input type="url" name="registrationUrl" defaultValue={record.event.registrationUrl||''} placeholder="https://" /></label>
+          <label>Add registered emails<textarea name="emails" rows={3} placeholder="One email per line"/></label>
+          <button className="btn" disabled={busy}>Save registration changes</button>
+        </form>}
       <button type="button" disabled={busy} onClick={()=>onCopy(rows)}>Copy questions to new competition</button>
       {!record.event.archived&&<div className="actions">{!confirm?<>{record.event.closes>Date.now()&&<button disabled={busy} onClick={()=>setConfirm('stop')}>Stop entry</button>}
         <button disabled={busy} onClick={()=>setConfirm('delete')}>Delete competition</button></>:<>
@@ -142,7 +150,7 @@ export default function Admin() {
       const closes = new Date(fields.get('closes')).getTime();
       if (!(opens < closes)) throw Error('Last entry must be later than the opening time.');
       const body = {title: fields.get('title'), description: fields.get('description'), opens, closes, mode,
-        seconds: Number(fields.get('seconds')), questions, emails: mode === 'paid' ? emails.split(/[\s,;]+/).filter(Boolean) : []};
+        seconds: Number(fields.get('seconds')), questions, ...(mode==='paid'?{registrationUrl:fields.get('registrationUrl')} : {}), emails: mode === 'paid' ? emails.split(/[\s,;]+/).filter(Boolean) : []};
       const snapshot = JSON.stringify(body);
       if (submission.current?.snapshot !== snapshot) submission.current = {snapshot, requestId: crypto.randomUUID()};
       const {event} = await api('/admin/events', {...body, requestId: submission.current.requestId});
@@ -174,8 +182,8 @@ export default function Admin() {
         <label>Entry type<select value={mode} onChange={e => setMode(e.target.value)}>
           <option value="open">Open competition</option><option value="paid">Paid · invitation list</option><option value="practice">Practice · unlimited retakes</option>
         </select></label>
-        {mode === 'paid' && <><label>Paid entry list (CSV or TXT)<input type="file" accept=".csv,.txt" onChange={e => readFile(e.currentTarget, 'emails')}/></label>
-          <label>Allowed emails<textarea value={emails} required rows="4" onChange={e => setEmails(e.target.value)} placeholder="One per line, or comma-separated"/></label></>}
+        {mode === 'paid' && <><label>Registration link<input name="registrationUrl" type="url" placeholder="https://" required/></label><label>Paid entry list (CSV or TXT)<input type="file" accept=".csv,.txt" onChange={e => readFile(e.currentTarget, 'emails')}/></label>
+          <label>Allowed emails<textarea value={emails} rows="4" onChange={e => setEmails(e.target.value)} placeholder="One per line, or comma-separated"/></label></>}
         <div className="form-split"><label>Entry opens<input type="datetime-local" name="opens" required/></label>
           <label>Last entry<input type="datetime-local" name="closes" required/></label></div>
         <small>Times use your current time zone ({Intl.DateTimeFormat().resolvedOptions().timeZone}).</small>

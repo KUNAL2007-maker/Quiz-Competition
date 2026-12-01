@@ -40,7 +40,7 @@ export function EventsProvider({children}){
  return <Events.Provider value={{...state,now,refresh,onPublished,onRemoved}}>{children}</Events.Provider>
 }
 const statusLabel = {open:'Open now', upcoming:'Upcoming', closed:'Ended'};
-const entryLabel = {open:'Open entry', paid:'Invitation only', practice:'Practice'};
+const entryLabel = {open:'Open entry', paid:'Paid event', practice:'Practice'};
 
 function EventCard({event, status, now}) {
   const live = status === 'open';
@@ -64,15 +64,15 @@ function EmptyState({icon: Icon, title, children}) {
 export function Competitions() {
   const {events,loading,error,refresh,now} = useEvents();
   const [params,setParams] = useSearchParams();
-  const filters = {current:'Current & upcoming',open:'Open now',upcoming:'Upcoming',history:'History'};
+  const filters = {all:'All',current:'Current & upcoming',open:'Open now',finished:'Finished',history:'History'};
   const view = params.get('view');
-  const filter = Object.hasOwn(filters,view) ? view : 'current';
+  const filter = Object.hasOwn(filters,view) ? view : 'all';
   const matching = directoryEvents(events,filter,now);
   return <section className="page arena-page"><ArenaHeader title="Competitions" icon={Flag}>Find a quiz, check the entry window and take your place.</ArenaHeader>
     {error && <div className="actions"><Msg>{error}</Msg><button onClick={refresh}>Try again</button></div>}
     {loading ? <p role="status">Loading competitions…</p> : events.length ? <>
       <div className="arena-filters" role="group" aria-label="Filter competitions">{Object.entries(filters).map(([key,label]) =>
-        <button key={key} type="button" aria-pressed={key===filter} onClick={()=>setParams(key==='current'?{}:{view:key})}>{label}</button>)}</div>
+        <button key={key} type="button" aria-pressed={key===filter} onClick={()=>setParams(key==='all'?{}:{view:key})}>{label}</button>)}</div>
       {matching.length ? <div className="arena-grid">{matching.map(e=><EventCard key={e.id} event={e} now={now} status={eventPhase(e,now)}/>)}</div> :
         <EmptyState icon={CalendarDays} title="No matching competitions">Choose another filter to see more events.</EmptyState>}
     </> : !error && <EmptyState icon={CalendarDays} title="No competitions scheduled">Upcoming quizzes will appear here.</EmptyState>}

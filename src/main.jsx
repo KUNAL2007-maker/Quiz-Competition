@@ -1,6 +1,6 @@
 import React,{Suspense,lazy,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {BrowserRouter,Link,Navigate,Route,Routes} from 'react-router-dom';
+import {createBrowserRouter,createRoutesFromElements,RouterProvider,Link,Navigate,Route} from 'react-router-dom';
 import {AccountProvider,Profile,Login,EmailAction} from './account';
 import {EventsProvider,Competitions,Leaderboard,FinalStandings} from './events';
 import {Settings2, Volume2} from 'lucide-react';
@@ -23,5 +23,7 @@ class Boundary extends React.Component{
  state={failed:false};static getDerivedStateFromError(){return {failed:true}}
  render(){return this.state.failed?<main className="page panel"><h1>This page could not load</h1><button onClick={()=>location.reload()}>Reload page</button></main>:this.props.children}
 }
-createRoot(document.querySelector('#root')).render(<Boundary><BrowserRouter><AccountProvider><EventsProvider><Suspense fallback={<p role="status">Loading…</p>}><Routes><Route element={<Shell/>}><Route index element={<Home/>}/><Route path="competitions" element={<Competitions/>}/><Route path="arena" element={<Navigate to="/competitions" replace/>}/><Route path="quiz" element={<Competitions/>}/><Route path="quiz/:id" element={<Quiz/>}/><Route path="leaderboard" element={<Leaderboard/>}/><Route path="leaderboard/:id" element={<Leaderboard/>}/><Route path="standings" element={<Navigate to="/competitions?view=history" replace/>}/><Route path="standings/:id" element={<FinalStandings/>}/><Route path="login" element={<Login/>}/><Route path="profile" element={<Profile/>}/><Route path="results" element={<Navigate to="/profile" replace/>}/><Route path="auth/action" element={<EmailAction/>}/><Route path="certification" element={<Certificates/>}/><Route path="verify/:id" element={<Verify/>}/><Route path="admin" element={<Admin/>}/><Route path="settings" element={<Settings/>}/>{['about','terms','privacy','refund'].map(p=><Route key={p} path={p} element={<Info/>}/>)}
- <Route path="*" element={<Missing/>}/></Route></Routes></Suspense></EventsProvider></AccountProvider></BrowserRouter></Boundary>);
+const router=createBrowserRouter(createRoutesFromElements(<Route element={<AccountProvider><EventsProvider><Suspense fallback={<p role="status">Loading.</p>}><Shell/></Suspense></EventsProvider></AccountProvider>}>
+ <Route index element={<Home/>}/><Route path="competitions" element={<Competitions/>}/><Route path="arena" element={<Navigate to="/competitions" replace/>}/><Route path="quiz" element={<Competitions/>}/><Route path="quiz/:id" element={<Quiz/>}/><Route path="leaderboard" element={<Leaderboard/>}/><Route path="leaderboard/:id" element={<Leaderboard/>}/><Route path="standings" element={<Navigate to="/competitions?view=history" replace/>}/><Route path="standings/:id" element={<FinalStandings/>}/><Route path="login" element={<Login/>}/><Route path="profile" element={<Profile/>}/><Route path="results" element={<Navigate to="/profile" replace/>}/><Route path="auth/action" element={<EmailAction/>}/><Route path="certification" element={<Certificates/>}/><Route path="verify/:id" element={<Verify/>}/><Route path="admin" element={<Admin/>}/><Route path="settings" element={<Settings/>}/>{['about','terms','privacy','refund'].map(p=><Route key={p} path={p} element={<Info/>}/>)}
+ <Route path="*" element={<Missing/>}/></Route>));
+createRoot(document.querySelector('#root')).render(<Boundary><RouterProvider router={router}/></Boundary>);

@@ -1,5 +1,5 @@
 import {db,identify,mutate} from './cloud.js';
-import {emailKey,digest,requireThat,profileData,eventData,Fault} from './domain.js';
+import {emailKey,digest,requireThat,profileData,eventData,Fault,canEnterPaid} from './domain.js';
 import {deck,play,publish,board,standings,certificates,verify,stage,attemptId} from './competition.js';
 import {archiveDirectory,archiveSummary,archivedEvent,archivedBoard,verifyHistorical} from './archive.js';
 import {manage} from './manage.js';
@@ -12,7 +12,9 @@ async function parse(req){
   return JSON.parse(Buffer.concat(chunks).toString()||'{}');
 }
 export async function dispatch(method,path,b,user,ip){
-  const [key,id,op]=path.split('/').filter(Boolean);
+  const parts=path.split('/').filter(Boolean);
+  requireThat(parts.length<=3,404,'Page not found.');
+  const [key,id,op]=parts;
   const get=method==='GET',post=method==='POST';
   if(key==='events'&&get&&!id)return {events:[...await db.query('events',[],[['opens','DESCENDING']],500),...archiveDirectory()].sort((a,b)=>b.opens-a.opens)};
   if(key==='board'&&get){
@@ -35,8 +37,15 @@ export async function dispatch(method,path,b,user,ip){
   if(key==='me'&&get)return {admin:user.admin,profile:(await db.get('profiles/'+digest(user.uid)))?.data||null};
   if(key==='profile'&&post){const data=profileData(b,user.uid);await mutate('profiles/'+digest(user.uid),()=>data);return {profile:data}}
   if(key==='mail'&&post&&['link','confirm'].includes(id)){await mailRoute(id,b,user,ip);return {ok:true}}
-  if(key==='admin'&&id==='events'&&op){requireThat(user.admin,403,'Administrator access required.');const archive=archivedEvent(op);if(archive){requireThat(get,409,'This historical competition is read-only.');return {event:archiveSummary(archive),questions:archive.questions,locked:true,stopped:true,revision:0};}return manage(op,get?null:b);}
-  if(key==='admin'&&post&&id==='events'){requireThat(user.admin,403,'Administrator access required.');return {event:await publish(eventData(b),b.requestId)}}
+  if(key==='admin'){
+    requireThat(user.admin===true,403,'Access unavailable.');
+    requireThat(id==='events',404,'Page not found.');
+    requireThat(post || (get && op),405,'Method not allowed.');
+    if(!op)return {event:await publish(eventData(b),b.requestId)};
+    const archive=archivedEvent(op);
+    if(archive){requireThat(get,409,'This historical competition is read-only.');return {event:archiveSummary(archive),questions:archive.questions,locked:true,stopped:true,revision:0};}
+    return manage(op,get?null:b);
+  }
   if(key==='certificates'&&get)return {certificates:await certificates(user)};
   if(key==='quiz'&&id){
     const e=await deck(id);
@@ -46,7 +55,7 @@ export async function dispatch(method,path,b,user,ip){
       requireThat(a?.status==='completed'&&(a.practice||await stage(e)),403,'Answer review opens after the event finishes.');
       return {questions:e.questions.map((q,i)=>({...q,chosenIndex:a.answers[i]}))};
     }
-    if(get && !op){const a=(await db.get('attempts/'+attemptId(id,user.uid)))?.data;return {attempt:a?{status:a.status,nonce:a.nonce}:null}}
+    if(get && !op){const a=(await db.get('attempts/'+attemptId(id,user.uid)))?.data;return {attempt:a?{status:a.status,nonce:a.nonce}:null,eligible:canEnterPaid(e,user)}}
   }
   throw new Fault(404,'Page not found.');
 }

@@ -32,7 +32,7 @@ const pages = {
     icon:ShieldCheck, sections:[
       [KeyRound,'Entry','Use a verified email and complete your profile. You get one attempt per official quiz. Invitation-only events require a registered email.'],
       [Timer,'Timing','Start before entry closes to get your full quiz time. Questions move forward only. An answer counts when you confirm it before the timer ends.'],
-      [ScanLine,'Fair play','Stay in the quiz tab and avoid copying, cutting or pasting. Two warnings are allowed. A third incident disqualifies you from that event. Practice quizzes allow retakes.'],
+      [ScanLine,'Fair play','Stay on the quiz page. Leaving it, using the clipboard or using a detected screenshot shortcut counts as a warning. The second warning disqualifies you from that event. Practice quizzes allow retakes.'],
       [Award,'Results','Every eligible finisher earns a ranking and certificate, including a zero score. Abandoned or disqualified attempts are ineligible. Official answer keys open after the competition finishes.'],
     ],
   },

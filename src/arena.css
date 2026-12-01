@@ -106,3 +106,4 @@
  .ranking-select {width:100%;max-width:100%}
 }
 .board-handle { display:block; margin-top:.18rem; font-size:.78rem; font-weight:500; color:#b4bea8; overflow-wrap:anywhere; }
+.quiz fieldset {-webkit-user-select:none;user-select:none}

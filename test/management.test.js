@@ -3,8 +3,34 @@ import assert from 'node:assert/strict';
 import {dispatch} from '../server/handler.js';
 import {db} from '../server/cloud.js';
 import {verifyHistorical} from '../server/archive.js';
+import {startAttempt,digest} from '../server/domain.js';
 
 const host={admin:true,verified:true};
+test('only the verified host can add paid registrations during play; the next entry uses the new registration',async t=>{
+  const now=Date.now(),id='live-paid',user={uid:'student',verified:true,email:'member@example.invalid'};
+  const deck={id,mode:'paid',title:'Club',allowed:[digest('earlier@example.invalid')],registrationUrl:'https://example.org/join',questions:[{text:'Q',options:['A','B'],correctIndex:0}],opens:now-5000,closes:now+60000,seconds:30,started:true};
+  const docs=new Map([['decks/'+id,{data:deck,version:'0'}],['events/'+id,{data:{id},version:'0'}]]);
+  t.mock.method(db,'get',async path=>structuredClone(docs.get(path)));
+  t.mock.method(db,'write',async changes=>{for(const c of changes)docs.set(c.path,{data:c.data,version:'1'})});
+  const path='admin/events/'+id;
+  const body={action:'registration',revision:0,emails:[' MEMBER@example.invalid ','member@example.invalid'],registrationUrl:'https://example.org/register'};
+  for(const who of [null,user,{...host,verified:false}]){
+    for(const [method,target,payload] of [['GET',path,{}],['POST',path,body],['POST','admin/events',{...body,admin:true}]]){
+      await assert.rejects(dispatch(method,target,payload,who),{status:who?403:401});
+    }
+  }
+  await assert.rejects(dispatch('DELETE',path,body,host),{status:405});
+  await assert.rejects(dispatch('POST',path,{...body,registrationUrl:'javascript:void(0)'},host),{status:400});
+  const self=()=>dispatch('GET','quiz/'+id,{},user);
+  assert.equal((await self()).eligible,false);
+  const updated=await dispatch('POST',path,body,host);
+  assert.equal(updated.event.registrationUrl,body.registrationUrl);
+  assert.equal(updated.event.allowed,undefined);assert.equal(updated.event.questions,undefined);
+  assert.equal((await self()).eligible,true);
+  const saved=docs.get('decks/'+id).data;
+  assert.equal(saved.allowed.length,2);assert.deepEqual(saved.questions,deck.questions);
+  assert.equal(startAttempt(saved,user,{username:'Member',fullName:'Member',phone:'9876541230'},now,'n').status,'active');
+});
 test('host reviews, edits, stops and removes a competition without erasing issued records',async t=>{
   const now=Date.now(),id='sample',questions=[{text:'Choose A',options:['A','B','C','D'],correctIndex:0}];
   const data={id,title:'Club',description:'',mode:'paid',allowed:['private-hash'],opens:now-1000,closes:now+86400000,seconds:20,questions};

@@ -47,7 +47,7 @@ export default function Symbol() {
         animationFrame = 0;
         const delta = previousTime ? Math.min(now - previousTime, 50) : 0;
         previousTime = now;
-        group.rotation.y += delta * (reduced.matches ? 0.00004 : 0.00015);
+        group.rotation.y += delta * (reduced.matches ? 0.00004 : 0.00018);
         group.position.y = reduced.matches ? 0 : Math.sin(now * 0.0015) * 0.08;
         draw();
         sync();
@@ -128,7 +128,7 @@ export default function Symbol() {
   }, []);
 
   return <div ref={container} className="origin-symbol">
-    {!available && <NullOriginLogo className="origin-symbol-fallback" />}
+    <NullOriginLogo aria-hidden="true" className={'origin-symbol-fallback'+(available?' model-ready':'')} />
     <canvas ref={canvas} aria-label="Three-dimensional Null Origin symbol" role="img" style={{ opacity: available ? 1 : 0 }} />
   </div>;
 }

@@ -1,5 +1,5 @@
 import {db} from './cloud.js';
-import {requireThat,publicEvent,eventData,idOK} from './domain.js';
+import {requireThat,publicEvent,eventData,idOK,registrationEmails,registrationLink} from './domain.js';
 import {stage} from './competition.js';
 
 export async function manage(id,body=null) {
@@ -17,6 +17,11 @@ export async function manage(id,body=null) {
     const valid=eventData({...body,mode:'open',emails:[]});
     requireThat(valid.closes>now,400,'Last entry must be in the future.');
     for(const key of ['title','description','opens','closes','seconds','questions'])updated[key]=valid[key];
+  }else if(body.action==='registration'){
+    requireThat(current.mode==='paid'&&!current.stoppedAt&&now<current.closes,409,'Registration is closed.');
+    updated.allowed=[...new Set([...current.allowed,...registrationEmails(body.emails||[])])];
+    requireThat(updated.allowed.length<=2000,400,'Up to 2,000 registrations are supported per event.');
+    if(body.registrationUrl!==undefined)updated.registrationUrl=registrationLink(body.registrationUrl);
   }else if(body.action==='stop'){
     requireThat(!current.stoppedAt&&current.closes>now,409,'Entry is already closed.');
     updated.stoppedAt=now;updated.closes=now;

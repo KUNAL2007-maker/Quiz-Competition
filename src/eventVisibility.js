@@ -18,16 +18,20 @@ export function liveCompetitions(events, now) {
 export function directoryEvents(events, view, now) {
   return events.filter(event => {
     const phase = eventPhase(event, now);
-    return view === 'history' ? phase === 'closed' : view === 'current' ? phase !== 'closed' : phase === view;
+    if (view === 'all') return true;
+    if (phase === 'closed') return view === (event.archived || now >= historyAt(event) ? 'history' : 'finished');
+    return view === 'current' || phase === view;
   });
 }
+
+const historyAt = event => Math.min(event.stoppedAt ?? event.closes,event.closes) + 24*60*60*1000;
 
 export function nextBoundary(events, now) {
   let next = Infinity;
   for (const event of events) {
     const phase = eventPhase(event, now);
-    if (phase === 'closed' && rankingPhase(event, now) !== 'provisional') continue;
-    const boundary = phase === 'closed' ? resultsReleaseAt(event) : phase === 'upcoming' ? event.opens : event.closes;
+    if (event.archived) continue;
+    const boundary = phase === 'closed' ? (rankingPhase(event,now)==='provisional'?resultsReleaseAt(event):historyAt(event)) : phase === 'upcoming' ? event.opens : event.closes;
     if (boundary > now) next = Math.min(next, boundary);
   }
   return next;

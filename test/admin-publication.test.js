@@ -36,7 +36,7 @@ test('authorized publication is atomic, retryable, and keeps the answer key priv
   const post = (payload, user = admin) => dispatch('POST', '/admin/events', payload, user);
   await assert.rejects(post(body, null), /Sign in/);
   await assert.rejects(post(body, {...admin, verified: false}), /Verify/);
-  await assert.rejects(post(body, {...admin, admin: false}), /Administrator/);
+  await assert.rejects(post(body, {...admin, admin: false}), {status:403});
   await assert.rejects(post({...body, questions: [{...manual, correctIndex: 4}]}), /question 1/);
   assert.equal(saved.size, 0);
   const {event} = await post(body);

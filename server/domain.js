@@ -23,6 +23,20 @@ export function profileData(body,uid){
   requireThat(/^[6-9]\d{9}$/.test(phone) && !/^(\d)\1{9}$/.test(phone) && !['9876543210','6789012345'].includes(phone),400,'Enter a valid 10-digit Indian mobile number.');
   return {uid,fullName,username,phone};
 }
+export function registrationLink(value) {
+  if(value==null || value==='')return '';
+  let url;
+  try{if(typeof value==='string' && value.length<=2048)url=new URL(value)}catch{}
+  requireThat(url?.protocol==='https:' && !url.username && !url.password,400,'Enter a valid HTTPS registration link.');
+  return url.href;
+}
+export function registrationEmails(list){
+  requireThat(Array.isArray(list)&&list.length<=2000,400,'Supply up to 2,000 email addresses.');
+  const emails=[...new Set(list.map(emailKey))];
+  requireThat(emails.every(x=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)&&x.length<255),400,'Supply valid registered email addresses.');
+  return emails.map(x=>digest(x));
+}
+export const canEnterPaid=(event,user)=>event.mode!=='paid' || (user.verified && event.allowed.includes(digest(emailKey(user.email))));
 export function eventData(b){
   const title=field(b.title,120,'the event title');
   const description=publicText(String(b.description||'').trim().slice(0,1500));
@@ -36,21 +50,18 @@ export function eventData(b){
     return {text:field(q.text,1200,'question '+(i+1)),options:q.options.map(o=>field(o,300,'an answer option')),correctIndex:q.correctIndex};
   });
   requireThat(Buffer.byteLength(JSON.stringify(questions))<450000,400,'Question file is too large.');
-  const list=b.emails||[];
-  requireThat(Array.isArray(list)&&list.length<=2000,400,'Upload up to 2,000 email addresses.');
-  const allowed=[...new Set(list.map(emailKey))];
-  if(b.mode==='paid')requireThat(allowed.length&&allowed.every(x=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)&&x.length<255),400,'Supply valid registered email addresses.');
-  return {title,description,mode:b.mode,opens,closes,seconds,questions,allowed:b.mode==='paid'?allowed.map(x=>digest(x)):[]};
+  const paid=b.mode==='paid';
+  return {title,description,mode:b.mode,opens,closes,seconds,questions,allowed:paid?registrationEmails(b.emails||[]):[],...(paid?{registrationUrl:registrationLink(b.registrationUrl)}:{})};
 }
 export function publicEvent(e){
-  return {id:e.id,title:e.title,description:e.description,mode:e.mode,opens:e.opens,closes:e.closes,seconds:e.seconds,count:e.questions.length};
+  return {id:e.id,title:e.title,description:e.description,mode:e.mode,opens:e.opens,closes:e.closes,seconds:e.seconds,count:e.questions.length,...(e.mode==='paid'&&e.registrationUrl?{registrationUrl:e.registrationUrl}:{})};
 }
 export function startAttempt(event,user,profile,now,nonce){
   requireThat(user.verified,403,'Verify your email before starting.');
   requireThat(profile?.fullName&&profile.phone,403,'Complete your profile before starting.');
   requireThat(!event.stoppedAt&&!event.deleted,409,'This quiz is over.');
   requireThat(now>=event.opens&&now<event.closes,409,now<event.opens?'Entry has not opened yet.':'This quiz is over.');
-  requireThat(event.mode!=='paid'||event.allowed.includes(digest(emailKey(user.email))),403,'This email is not on the paid entry list.');
+  requireThat(canEnterPaid(event,user),403,'Register for this paid event and sign in with your registered email to enter.');
   return {uid:user.uid,eventId:event.id,username:profile.username,fullName:profile.fullName,status:'active',practice:event.mode==='practice',index:0,opened:now,started:now,deadline:now+event.questions.length*event.seconds*1000,answers:[],elapsed:0,score:0,violations:[],nonce,lastSeenIndex:0};
 }
 function record(a,e,option,ms){
@@ -74,10 +85,10 @@ export function act(a,e,b,now){
   advance(a,e,now);
   if(a.status!=='active')return;
   if(b.action==='incident'){
-    requireThat(idOK(b.incident)&&['hidden','copy','paste','cut'].includes(b.kind),400,'Invalid warning.');
+    requireThat(idOK(b.incident)&&['hidden','copy','paste','cut','navigation','screenshot'].includes(b.kind),400,'Invalid warning.');
     if(!a.practice&&!a.violations.includes(b.incident)){
       a.violations.push(b.incident);
-      if(a.violations.length>=3){a.status='disqualified';a.finished=now;return}
+      if(a.violations.length>=2){a.status='disqualified';a.finished=now;return}
     }
   }else if(b.action==='answer'){
     requireThat(Number.isInteger(b.index)&&b.index>=0&&b.index<=a.index,409,'Refresh this question.');

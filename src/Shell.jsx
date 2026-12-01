@@ -56,7 +56,7 @@ function SearchContent({ close }) {
   </>;
 }
 export default function Shell() {
-  const { user, admin, loading } = useAccount();
+  const { user, admin, loading, error, refresh } = useAccount();
   const { pathname, search, hash } = useLocation();
   const navigate = useNavigate();
   const [accountMessage, setAccountMessage] = useState('');
@@ -73,10 +73,15 @@ export default function Shell() {
     document.title = title + ' | Null Origin';
     window.scrollTo(0, 0);
   }, [pathname, title]);
-  if (!user && !isPublicPage(pathname)) {
-    if (loading) return <main className="page" role="status">Checking sign-in…</main>;
+  const privatePage=!isPublicPage(pathname);
+  if (privatePage && loading) return <main className="page" role="status">Checking sign-in.</main>;
+  if (privatePage && user && error) return <main className="page"><p role="alert">Your account could not be loaded.</p><button onClick={refresh}>Try again</button></main>;
+  if (!user && privatePage) {
     const next = pathname === '/' ? '' : '?next=' + encodeURIComponent(pathname + search + hash);
     return <Navigate to={'/login' + next} replace/>;
+  }
+  if (pathname.toLowerCase().replace(/\/+$/,'') === '/admin' && !admin) {
+    return loading ? <main role="status">Checking access.</main> : <Navigate to="/" replace/>;
   }
   async function logout() {
     try {

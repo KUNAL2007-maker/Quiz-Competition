@@ -4,13 +4,14 @@ import {afterLogin, isPublicPage} from '../src/access.js';
 import {dispatch} from '../server/handler.js';
 import {sessionDeadline} from '../shared/session.js';
 
-test('Google expires one hour from sign-in, including after a token refresh', () => {
+test('both sign-in methods expire after three days, including after a token refresh', () => {
   const claims={auth_time:1700000000, firebase:{sign_in_provider:'google.com'}};
-  const cutoff=(claims.auth_time+3600)*1000;
+  const cutoff=(claims.auth_time+72*3600)*1000;
   assert.equal(sessionDeadline(claims),cutoff);
   assert.equal(sessionDeadline({...claims,iat:claims.auth_time+3500}),cutoff);
   assert.equal(sessionDeadline({...claims,auth_time:undefined}),0);
-  assert.equal(sessionDeadline({...claims,firebase:{sign_in_provider:'password'}}),Infinity);
+  assert.equal(sessionDeadline({...claims,firebase:{sign_in_provider:'password'}}),cutoff);
+  assert.equal(sessionDeadline({...claims,firebase:{sign_in_provider:'anonymous'}}),0);
 });
 
 test('dashboard and private pages require login while shared results and email links open directly', () => {

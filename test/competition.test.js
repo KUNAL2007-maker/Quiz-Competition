@@ -21,7 +21,7 @@ test('profile and verified email gate admission, exclusive closing instant',()=>
 test('private paid list matches only verified email and is normalized',()=>{
  const paid={...e,mode:'paid',allowed:[digest('owner@example.org')]};
  assert.equal(startAttempt(paid,{...u,email:'OWNER@example.org'},profile,t,'n').status,'active');
- assert.throws(()=>startAttempt(paid,{...u,email:'other@example.org'},profile,t,'n'),/list/);
+ assert.throws(()=>startAttempt(paid,{...u,email:'other@example.org'},profile,t,'n'),/Register for this paid event/);
 });
 test('forward-only confirmation, double-click idempotence, refresh and expiry',()=>{
  const a=attempt();act(a,e,{action:'answer',index:0,option:0},t+4000);
@@ -37,9 +37,11 @@ test('present all-timeout finisher earns zero, early departure is abandoned',()=
  assert.equal(a.status,'completed');assert.equal(a.score,0);assert.equal(a.elapsed,600000);
  const early=attempt();advance(early,e,t+600001);assert.equal(early.status,'abandoned');
 });
-test('deduplicated warnings, third disqualifies, practice permits retakes',()=>{
- const a=attempt();for(const n of ['a','a','b','c'])act(a,e,{action:'incident',kind:'hidden',incident:n},t+1000);
- assert.equal(a.status,'disqualified');assert.equal(a.violations.length,3);
+test('repeated delivery counts once and the second distinct incident disqualifies',()=>{
+ const a=attempt();for(const n of ['a','a'])act(a,e,{action:'incident',kind:'navigation',incident:n},t+1000);
+ assert.equal(a.status,'active');assert.equal(a.violations.length,1);
+ act(a,e,{action:'incident',kind:'screenshot',incident:'b'},t+2000);
+ assert.equal(a.status,'disqualified');assert.equal(a.violations.length,2);
  const p={...a,practice:true,status:'active',violations:[]};act(p,e,{action:'incident',kind:'copy',incident:'x'},t+1100);assert.equal(p.violations.length,0);
 });
 test('score dominates elapsed time and exact ties share rank',()=>{
@@ -84,7 +86,7 @@ test('200 concurrent entrants, replay-safe starts and 4,000 answers, independent
  const published=await publish(e),event={...e,id:published.id};
  const users=Array.from({length:200},(_,i)=>({uid:'uid'+i,email:'participant'+i+'@example.org',verified:true}));
  await Promise.all(users.map(user=>db.write([{path:'profiles/'+digest(user.uid),data:{...profile,username:user.uid}}])));
- await assert.rejects(dispatch('POST','admin/events',{},users[0]),/Administrator/);
+ await assert.rejects(dispatch('POST','admin/events',{},users[0]),{status:403});
  const [states,concurrentStart]=await Promise.all([
    Promise.all(users.map(user=>play(event,user,{action:'start'},t))),
    play(event,users[0],{action:'start'},t)
