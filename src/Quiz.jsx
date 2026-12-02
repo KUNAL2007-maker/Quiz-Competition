@@ -3,8 +3,7 @@ import {Link,Navigate,useBlocker,useParams} from 'react-router-dom';
 import {useAccount,Msg} from './account';
 import {rankingPhase} from '../shared/results.js';
 import {useEvents} from './events';
-import {api,auth,date,duration} from './client';
-import {signOut} from 'firebase/auth';
+import {api,date,duration} from './client';
 import {Layers, ShieldAlert, Timer} from 'lucide-react';
 import QuizCheck from './QuizCheck';
 import {screenshotShortcut} from './quizSignals.js';
@@ -26,7 +25,7 @@ function Attempt({id}){
  const [state,setState]=useState(null),[loaded,setLoaded]=useState(false),[option,setOption]=useState(null),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false),[tick,setTick]=useState(0),[review,setReview]=useState(null);
  const active=useRef(null),clock=useRef(0),chain=useRef(Promise.resolve()),mounted=useRef(true),nextSync=useRef(0),audio=useRef(null),beep=useRef(-1),inFlight=useRef(false);
  const path='/quiz/'+id;
- const [renew,setRenew]=useState(false),[acknowledged,setAcknowledged]=useState(0);
+ const [acknowledged,setAcknowledged]=useState(0);
  const warningPending=useRef(false);
  const [eligible,setEligible]=useState(null),[challenge,setChallenge]=useState(null);
  const officialAttempt=!!(loaded && e && e.mode!=='practice' && state?.status==='active' && state.question);
@@ -48,7 +47,7 @@ function Attempt({id}){
    return enqueue(async()=>{const a=active.current;if(a?.nonce){await flush(a);apply(await api(path,{action:'sync',nonce:a.nonce}))}}).finally(()=>{inFlight.current=false});
  }
  useEffect(()=>{mounted.current=true;let alive=true;
-   if(user && !e?.archived){api(path).then(async r=>{if(!alive)return;setRenew(!!r.renew);setEligible(r.eligible);setChallenge(r.challenge);if(r.attempt){active.current=r.attempt;await sync()}}).catch(err=>alive&&setMsg(err.message)).finally(()=>alive&&setLoaded(true))}else setLoaded(true);
+   if(user && !e?.archived){api(path).then(async r=>{if(!alive)return;setEligible(r.eligible);setChallenge(r.challenge);if(r.attempt){active.current=r.attempt;await sync()}}).catch(err=>alive&&setMsg(err.message)).finally(()=>alive&&setLoaded(true))}else setLoaded(true);
    return()=>{mounted.current=false;alive=false;audio.current?.close().catch(()=>{})}},[id,user?.uid]);
  useEffect(()=>{if(!['active','countdown'].includes(state?.status))return;
   const timer=setInterval(()=>{const now=Date.now()+clock.current;setTick(n=>n+1);
@@ -111,7 +110,7 @@ function Attempt({id}){
    setBusy(true);
    try{
      const r=await api(path);
-     setRenew(!!r.renew);setEligible(r.eligible);setChallenge(r.challenge);
+     setEligible(r.eligible);setChallenge(r.challenge);
      setMsg(r.eligible?'':'Please register and sign in with your registered email.');
    }catch(error){setMsg(error.message)}finally{setBusy(false)}
  }
@@ -119,7 +118,7 @@ function Attempt({id}){
    if(!captcha)ready();
    setBusy(true);
    try{apply(await api(path,{action:'start',retry,captcha}));setMsg('');setReview(null)}
-   catch(error){if(error.status===428)setRenew(true);setMsg(error.message)}
+   catch(error){setMsg(error.message)}
    finally{setBusy(false)}
  }
  async function answer(){if(busy||option===null)return;const shown=active.current;setBusy(true);await enqueue(async()=>{await flush(shown);apply(await api(path,{action:'answer',nonce:shown.nonce,index:shown.index,option}))});setBusy(false)}
@@ -145,7 +144,6 @@ function Attempt({id}){
  {e.mode!=='practice' && <div className="fair-play"><ShieldAlert aria-hidden="true"/><p><strong>Fair play</strong>Stay on the quiz page. Leaving, using the clipboard or using a detected screenshot shortcut counts as a warning. Two warnings are allowed. A third incident ends your attempt.</p></div>}
  {directoryNow>=e.closes?<p>This quiz is over.</p>:
    directoryNow<e.opens?<p>Entry opens {date(e.opens)}.</p>:
-   renew?<div className="stack"><p>Sign in again so your session lasts for the full quiz.</p><button className="btn" onClick={()=>signOut(auth).catch(()=>setMsg('Please try again.'))}>Sign in again</button></div>:
    !profile?.fullName||!profile?.username||!profile?.phone?<Link className="btn" to={'/profile?required=1&next='+encodeURIComponent(path)}>Complete your profile</Link>:
    e.mode==='practice'?<button className="btn" onClick={()=>start()} disabled={busy}>Start Quiz</button>:
    e.mode==='paid'&&!eligible?<button className="btn" onClick={checkRegistration} disabled={busy}>Check registration</button>:

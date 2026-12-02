@@ -1,7 +1,6 @@
 import {GoogleAuth,OAuth2Client} from 'google-auth-library';
 import {createHash,createPrivateKey} from 'node:crypto';
 import {Fault,requireThat} from './domain.js';
-import {sessionDeadline} from '../shared/session.js';
 export const project=()=>process.env.FIREBASE_PROJECT_ID;
 let auth,certs,certsUntil=0;
 const verifier=new OAuth2Client();
@@ -52,6 +51,11 @@ async function lookupHost(uid){
   requireThat(response.ok,503,'Account verification is temporarily unavailable.');
   return (await response.json()).users?.[0];
 }
+export function validSignIn(claims){
+  return ['google.com','password'].includes(claims.firebase?.sign_in_provider)
+    && Number.isSafeInteger(claims.auth_time) && claims.auth_time>0
+    && claims.auth_time<=Date.now()/1000+60;
+}
 export async function identify(req){
   const raw=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
   if(!raw)return null;
@@ -66,8 +70,7 @@ export async function identify(req){
     if(header.alg!=='RS256'||!Object.hasOwn(certs,header.kid))throw Error();
     const ticket=await verifier.verifySignedJwtWithCertsAsync(raw,certs,project(),['https://securetoken.google.com/'+project()]);
     const p=ticket.getPayload();
-    if(!p.sub||!p.email||!p.auth_time||p.auth_time>Date.now()/1000+60)throw Error();
-    if(Date.now()>=sessionDeadline(p))throw Error();
+    if(!p.sub||!p.email||!validSignIn(p))throw Error();
     return {uid:p.sub,email:p.email,verified:p.email_verified===true,admin:isQuizHost(p),provider:p.firebase?.sign_in_provider,authTime:p.auth_time,raw};
   }catch{throw new Fault(401,'Your sign-in expired. Please sign in again.')}
 }

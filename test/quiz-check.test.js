@@ -7,7 +7,7 @@ import {dispatch} from '../server/handler.js';
 test('official entry requires a current, event-bound verification before the countdown or entry lock',async t=>{
   const now=Date.now();
   const event={id:'club',mode:'open',opens:now-1000,closes:now+60000,questions:[{}],seconds:30};
-  const user={uid:'student',verified:true,email:'student@example.invalid'};
+  const user={uid:'student',provider:'google.com',authTime:Math.floor(now/1000)-30*86400,verified:true,email:'student@example.invalid'};
   const docs=new Map([['decks/club',event],['profiles/'+digest(user.uid),{username:'A',fullName:'Student',phone:'9123456780'}]]);
   t.mock.method(db,'get',async path=>docs.has(path)?{data:docs.get(path)}:null);
   t.mock.method(db,'write',async writes=>{for(const w of writes)docs.set(w.path,w.data)});

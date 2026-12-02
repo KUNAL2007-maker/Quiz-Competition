@@ -1,6 +1,6 @@
 import {db,identify,mutate,confirmHost} from './cloud.js';
 import {emailKey,digest,requireThat,profileData,eventData,Fault,canEnterPaid} from './domain.js';
-import {deck,play,publish,board,standings,certificates,verify,stage,attemptId,renewBeforeQuiz} from './competition.js';
+import {deck,play,publish,board,standings,certificates,verify,stage,attemptId} from './competition.js';
 import {archiveDirectory,archiveSummary,archivedEvent,archivedBoard,verifyHistorical} from './archive.js';
 import {manage} from './manage.js';
 import {mailRoute} from './mail.js';
@@ -58,7 +58,7 @@ export async function dispatch(method,path,b,user,ip){
     }
     if(get && !op){
       const a=(await db.get('attempts/'+attemptId(id,user.uid)))?.data;
-      return {attempt:a?{status:a.status,nonce:a.nonce}:null,eligible:canEnterPaid(e,user),renew:!a&&renewBeforeQuiz(e,user,Date.now()),
+      return {attempt:a?{status:a.status,nonce:a.nonce}:null,eligible:canEnterPaid(e,user),
         challenge:!a && e.mode!=='practice'?quizChallenge(e,user):null};
     }
   }
