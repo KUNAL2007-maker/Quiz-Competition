@@ -38,6 +38,10 @@ test('the server independently gates final tables, certificate lists and both QR
   assert.equal((await get('board/evening/live')).final,false);
   await assert.rejects(get('board/evening/final'),{status:409});
   const earned=(await get('certificates',holder)).certificates;
+  assert.equal(earned[0].rank,undefined);
+  assert.equal(earned[1].rank,1);
+  assert.equal((await get(qr('P'))).rank,undefined);
+  assert.equal((await get(qr('E'))).rank,1);
   assert.deepEqual(earned.map(c=>[c.eventTitle,c.type,c.issuedAt]),[['Morning','participation',now],['Morning','excellence',now]]);
   for(const kind of ['P','E']) assert.equal((await get(qr(kind))).valid,true);
   now=resultsReleaseAt(late);

@@ -38,11 +38,16 @@ test('present all-timeout finisher earns zero, early departure is abandoned',()=
  assert.equal(a.status,'completed');assert.equal(a.score,0);assert.equal(a.elapsed,600000);
  const early=attempt();advance(early,e,t+600001);assert.equal(early.status,'abandoned');
 });
-test('repeated delivery counts once and the second distinct incident disqualifies',()=>{
+test('warnings start with the first question, count once and the third incident disqualifies',()=>{
+ const waiting={...attempt(),lastSeenIndex:-1};
+ act(waiting,e,{action:'incident',kind:'hidden',incident:'early'},t+1);
+ assert.deepEqual(waiting.violations,[]);
  const a=attempt();for(const n of ['a','a'])act(a,e,{action:'incident',kind:'navigation',incident:n},t+1000);
  assert.equal(a.status,'active');assert.equal(a.violations.length,1);
  act(a,e,{action:'incident',kind:'screenshot',incident:'b'},t+2000);
- assert.equal(a.status,'disqualified');assert.equal(a.violations.length,2);
+ assert.equal(a.status,'active');assert.equal(a.violations.length,2);
+ act(a,e,{action:'incident',kind:'hidden',incident:'c'},t+3000);
+ assert.equal(a.status,'disqualified');assert.equal(a.violations.length,3);
  const p={...a,practice:true,status:'active',violations:[]};act(p,e,{action:'incident',kind:'copy',incident:'x'},t+1100);assert.equal(p.violations.length,0);
 });
 test('score dominates elapsed time and exact ties share rank',()=>{

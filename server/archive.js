@@ -21,7 +21,9 @@ export async function verifyHistorical(input,lookup=fetch){
   const saved=awards.find(record=>record.id===id);
   if(saved){
     const event=archive.find(e=>e.title===saved.eventTitle);
-    return {valid:true,...saved,eventId:event.id,eventEndedAt:event.closes};
+    const record={valid:true,...saved,eventId:event.id,eventEndedAt:event.closes};
+    if(record.type!=='excellence'){delete record.rank;delete record.rankLabel}
+    return record;
   }
   const response=await lookup(origin+encodeURIComponent(id),{signal:AbortSignal.timeout(6500)});
   if(response.status===404)throw new Fault(404,'No issued certificate was found for this ID.');
@@ -30,5 +32,6 @@ export async function verifyHistorical(input,lookup=fetch){
   const event=archive.find(e=>e.title.toLowerCase()===title?.trim().toLowerCase());
   requireThat(event && name?.trim() && !name.includes('@'),404,'Certificate not found.');
   return {valid:true,eventTitle:event.title,holder:name.trim(),type:data.certType?.stringValue==='excellence'?'excellence':'participation',
-    eventId:event.id,eventEndedAt:event.closes,issuedAt:Date.parse(data.issuedAt?.timestampValue)||null,rankLabel:data.rank?.stringValue||''};
+    eventId:event.id,eventEndedAt:event.closes,issuedAt:Date.parse(data.issuedAt?.timestampValue)||null,
+    ...(data.certType?.stringValue==='excellence'?{rankLabel:data.rank?.stringValue||''}:{})};
 }

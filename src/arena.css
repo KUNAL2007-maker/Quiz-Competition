@@ -107,3 +107,8 @@
 }
 .board-handle { display:block; margin-top:.18rem; font-size:.78rem; font-weight:500; color:#b4bea8; overflow-wrap:anywhere; }
 .quiz fieldset {-webkit-user-select:none;user-select:none}
+.quiz-warning {width:min(92vw,26rem);margin:auto;padding:1.5rem;border:1px solid #d7a955;border-radius:16px;color:#f3f2ed;background:#1b1c19}
+.quiz-warning::backdrop {background:#10110ed9}
+.quiz-warning svg {color:#ffcb76}
+.quiz-warning h2,.quiz-warning p {margin:.75rem 0;line-height:1.45}
+.quiz-warning button {width:100%}

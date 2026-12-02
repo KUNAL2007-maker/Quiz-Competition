@@ -80,15 +80,17 @@ export function advance(a,e,now){
   }
 }
 export function act(a,e,b,now){
+  if(b.action==='incident' && (now<a.started || a.lastSeenIndex<0))return;
   const duration=e.seconds*1000;
   const currentBefore=a.index;
   advance(a,e,now);
   if(a.status!=='active')return;
   if(b.action==='incident'){
     requireThat(idOK(b.incident)&&['hidden','copy','paste','cut','navigation','screenshot'].includes(b.kind),400,'Invalid warning.');
-    if(!a.practice&&!a.violations.includes(b.incident)){
+    if(!a.practice && !a.violations.includes(b.incident)){
       a.violations.push(b.incident);
-      if(a.violations.length>=2){a.status='disqualified';a.finished=now;return}
+      a.lastIncident=b.kind;
+      if(a.violations.length>=3){a.status='disqualified';a.finished=now;return}
     }
   }else if(b.action==='answer'){
     requireThat(Number.isInteger(b.index)&&b.index>=0&&b.index<=a.index,409,'Refresh this question.');
@@ -101,7 +103,7 @@ export function act(a,e,b,now){
   a.lastSeenIndex=a.index;
 }
 export function view(a,e){
-  const base={status:a.status,index:a.index,nonce:a.nonce,count:e.questions.length,warnings:a.violations.length,deadline:a.deadline};
+  const base={status:a.status,index:a.index,nonce:a.nonce,count:e.questions.length,warnings:a.violations.length,lastIncident:a.lastIncident,deadline:a.deadline};
   if(a.status==='active'&&Date.now()<a.started)return {...base,status:'countdown',begins:a.started};
   if(a.status==='active'){const q=e.questions[a.index];return {...base,question:{text:q.text,options:q.options},expires:a.opened+e.seconds*1000}}
   return {...base,score:a.score,elapsed:a.elapsed};

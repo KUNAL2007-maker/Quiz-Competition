@@ -15,7 +15,7 @@ function Record({record,id}){
     ['Competition',record.eventTitle],['Issued by','Team Null Origin'],
     ['Competition ended',record.eventEndedAt && formatDay(record.eventEndedAt)],
     ['Issued on',record.issuedAt && formatDay(record.issuedAt)],
-    ['Placement',record.rankLabel || (Number.isInteger(record.rank)?'#'+record.rank:null)],
+    ['Placement',record.type==='excellence' ? record.rankLabel || (Number.isInteger(record.rank)?'#'+record.rank:null) : null],
     ['Score',Number.isInteger(record.score)?record.score+' / '+record.maxScore:null],
     ['Completion time',Number.isFinite(record.elapsed)?duration(record.elapsed):null],
   ].filter(([,value])=>value!=null);

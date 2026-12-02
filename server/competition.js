@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {db,mutate} from './cloud.js';
+import {sessionDeadline} from '../shared/session.js';
 import {verifyQuizStart} from './quizCheck.js';
 import {rankingPhase,resultsReleaseAt} from '../shared/results.js';
 import {requireThat,Fault,digest,emailKey,idOK,publicEvent,startAttempt,act,view,ranked} from './domain.js';
@@ -24,6 +25,10 @@ export async function publish(event,requestId){
   return summary;
 }
 export const attemptId=(eventId,uid)=>digest('attempt',eventId,uid);
+export function renewBeforeQuiz(event,user,now){
+  const cutoff=sessionDeadline({auth_time:user.authTime,firebase:{sign_in_provider:user.provider}});
+  return user.authTime!==undefined && now+event.questions.length*event.seconds*1000+60000>=cutoff;
+}
 export async function play(e,u,b,now=Date.now(),admit=changes=>db.write(changes),checkStart=verifyQuizStart){
   const id=attemptId(e.id,u.uid),path='attempts/'+id;
   if(b.action==='start'){
@@ -33,6 +38,7 @@ export async function play(e,u,b,now=Date.now(),admit=changes=>db.write(changes)
       return play(e,u,{action:'sync',nonce:existing.data.nonce},now);
     }
     const profile=(await db.get('profiles/'+digest(u.uid)))?.data;
+    requireThat(!renewBeforeQuiz(e,u,now),428,'Sign in again to keep your session active for the full quiz.');
     const a=startAttempt(e,u,profile,now,randomUUID());
     const verifiedAt=a.practice?now:await checkStart(e,u,b.captcha);
     const delay=3000+Math.max(0,verifiedAt-now);
@@ -116,7 +122,7 @@ export async function certificates(u){
     const rank=await place(a,e);
     if(!rank)continue;
     for(const type of rank<=3?['participation','excellence']:['participation']){
-      out.push({id:a._id+(type==='excellence'?'-E':'-P'),type,fullName:a.fullName,username:a.username,eventTitle:e.title,issuedAt:resultsReleaseAt(e),rank,score:a.score});
+      out.push({id:a._id+(type==='excellence'?'-E':'-P'),type,fullName:a.fullName,username:a.username,eventTitle:e.title,issuedAt:resultsReleaseAt(e),...(type==='excellence'?{rank}:{}),score:a.score});
     }
   }
   return out.sort((a,b)=>b.issuedAt-a.issuedAt);
@@ -127,5 +133,5 @@ export async function verify(id){
   requireThat(a?.status==='completed'&&!a.practice,404,'Certificate not found.');
   const e=await deck(a.eventId),rank=await place(a,e);
   requireThat(rank && (!id.endsWith('-E')||rank<=3),404,'Certificate not found.');
-  return {valid:true,eventTitle:e.title,type:id.endsWith('-E')?'excellence':'participation',eventId:e.deleted?null:e.id,eventEndedAt:e.closes,username:a.username,rank,score:a.score,maxScore:e.questions.length,elapsed:a.elapsed};
+  return {valid:true,eventTitle:e.title,...(id.endsWith('-E')?{type:'excellence',rank}:{type:'participation'}),eventId:e.deleted?null:e.id,eventEndedAt:e.closes,username:a.username,score:a.score,maxScore:e.questions.length,elapsed:a.elapsed};
 }
