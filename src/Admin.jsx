@@ -33,6 +33,15 @@ function Question({question, number, update, remove}) {
 function ManageCompetition({id, onSaved, onDeleted, onCopy}) {
   const [record,setRecord]=useState(null), [rows,setRows]=useState([]), [error,setError]=useState(''), [busy,setBusy]=useState(false);
   const [reload,setReload]=useState(0), [confirm,setConfirm]=useState(''), [message,setMessage]=useState('');
+  const [fastResults,setFastResults]=useState(null);
+  async function reviewTiming(){
+    setBusy(true);setError('');
+    try{
+      const {rows}=await api('/board/'+id);
+      setFastResults(rows.filter(r=>r.score>=5 && r.elapsed<500*r.score));
+    }catch(error){setError(error.message)}
+    finally{setBusy(false)}
+  }
   useEffect(()=>{
     let active=true;setRecord(null);setError('');setConfirm('');
     api('/admin/events/'+id).then(r=>{if(active){setRecord(r);setRows(r.questions.map(makeRow));}})
@@ -58,6 +67,13 @@ function ManageCompetition({id, onSaved, onDeleted, onCopy}) {
   return <div className="stack">{message&&<p role="status">{message}</p>}{error&&<p role="alert" className="notice">{error}</p>}
     {!record?(error?<button type="button" onClick={()=>setReload(x=>x+1)}>Retry</button>:<p role="status">Loading questions…</p>):<>
       <h3>{record.event.title}</h3>
+      {record.locked&&!record.event.archived&&record.event.mode!=='practice'&&<section className="stack">
+        <button type="button" disabled={busy} onClick={reviewTiming}>Review unusually fast results</button>
+        {fastResults && <div role="status">
+          <p>Review only. These finishers scored at least five points in under half a second per point on average. Timing alone cannot establish cheating.</p>
+          {fastResults.length?<ul>{fastResults.map((r,i)=><li key={i}>{r.username} · {r.score} points · {(r.elapsed/1000).toFixed(2)} seconds</li>)}</ul>:<p>No matching results.</p>}
+        </div>}
+      </section>}
       <form onSubmit={e=>{e.preventDefault();save('edit',new FormData(e.currentTarget))}}>
         <fieldset className="admin-form stack" disabled={busy || locked}>
           {!locked&&<><label>Competition title<input name="title" defaultValue={record.event.title} required maxLength={120}/></label>

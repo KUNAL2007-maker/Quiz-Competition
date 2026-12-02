@@ -5,6 +5,7 @@ import {rankingPhase} from '../shared/results.js';
 import {useEvents} from './events';
 import {api,date,duration} from './client';
 import {Layers, ShieldAlert, Timer} from 'lucide-react';
+import QuizCheck from './QuizCheck';
 import {screenshotShortcut} from './quizSignals.js';
 function sound(ctx,frequency){if(!ctx||ctx.state!=='running')return;const tone=ctx.createOscillator(),gain=ctx.createGain();tone.type='sine';tone.frequency.value=frequency;gain.gain.setValueAtTime(.055,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.17);tone.connect(gain);gain.connect(ctx.destination);tone.start();tone.stop(ctx.currentTime+.18)}
 export default function Quiz(){const {id}=useParams(),{user}=useAccount();return <Attempt key={id+':'+(user?.uid||'')} id={id}/>}
@@ -13,7 +14,7 @@ function Attempt({id}){
  const [state,setState]=useState(null),[loaded,setLoaded]=useState(false),[option,setOption]=useState(null),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false),[tick,setTick]=useState(0),[review,setReview]=useState(null);
  const active=useRef(null),clock=useRef(0),chain=useRef(Promise.resolve()),mounted=useRef(true),nextSync=useRef(0),audio=useRef(null),beep=useRef(-1),inFlight=useRef(false);
  const path='/quiz/'+id;
- const [eligible,setEligible]=useState(null);
+ const [eligible,setEligible]=useState(null),[challenge,setChallenge]=useState(null);
  const officialAttempt=state?.status==='active' && e?.mode!=='practice';
  const blocker=useBlocker(!!user && officialAttempt);
  const apply=r=>{if(!mounted.current)return;clock.current=r.serverNow-Date.now();if(r.index!==active.current?.index||r.nonce!==active.current?.nonce)setOption(null);active.current=r;setState(r)};
@@ -33,7 +34,7 @@ function Attempt({id}){
    return enqueue(async()=>{const a=active.current;if(a?.nonce){await flush(a);apply(await api(path,{action:'sync',nonce:a.nonce}))}}).finally(()=>{inFlight.current=false});
  }
  useEffect(()=>{mounted.current=true;let alive=true;
-   if(user && !e?.archived){api(path).then(async r=>{if(!alive)return;setEligible(r.eligible);if(r.attempt){active.current=r.attempt;await sync()}}).catch(err=>alive&&setMsg(err.message)).finally(()=>alive&&setLoaded(true))}else setLoaded(true);
+   if(user && !e?.archived){api(path).then(async r=>{if(!alive)return;setEligible(r.eligible);setChallenge(r.challenge);if(r.attempt){active.current=r.attempt;await sync()}}).catch(err=>alive&&setMsg(err.message)).finally(()=>alive&&setLoaded(true))}else setLoaded(true);
    return()=>{mounted.current=false;alive=false;audio.current?.close().catch(()=>{})}},[id,user?.uid]);
  useEffect(()=>{if(!['active','countdown'].includes(state?.status))return;
   const timer=setInterval(()=>{const now=Date.now()+clock.current;setTick(n=>n+1);
@@ -75,8 +76,31 @@ function Attempt({id}){
    kinds.forEach(k=>document.addEventListener(k,incident));
    return()=>kinds.forEach(k=>document.removeEventListener(k,incident));
  },[officialAttempt,state?.nonce]);
- async function start(retry=false){setBusy(true);try{const C=window.AudioContext||window.webkitAudioContext;if(C&&localStorage.getItem('origin-countdown-sound')!=='off'){audio.current??=new C();await audio.current.resume().catch(()=>{})}
- apply(await api(path,{action:'start',retry}));setMsg('');setReview(null)}catch(error){setMsg(error.message)}finally{setBusy(false)}}
+ function ready(){
+   setMsg('');
+   try{
+     const C=window.AudioContext||window.webkitAudioContext;
+     if(C&&localStorage.getItem('origin-countdown-sound')!=='off'){
+       audio.current??=new C();
+       audio.current.resume().catch(()=>{});
+     }
+   }catch{}
+ }
+ async function checkRegistration(){
+   setBusy(true);
+   try{
+     const r=await api(path);
+     setEligible(r.eligible);setChallenge(r.challenge);
+     setMsg(r.eligible?'':'Please register and sign in with your registered email.');
+   }catch(error){setMsg(error.message)}finally{setBusy(false)}
+ }
+ async function start(retry=false,captcha){
+   if(!captcha)ready();
+   setBusy(true);
+   try{apply(await api(path,{action:'start',retry,captcha}));setMsg('');setReview(null)}
+   catch(error){setMsg(error.message)}
+   finally{setBusy(false)}
+ }
  async function answer(){if(busy||option===null)return;const shown=active.current;setBusy(true);await enqueue(async()=>{await flush(shown);apply(await api(path,{action:'answer',nonce:shown.nonce,index:shown.index,option}))});setBusy(false)}
  const now=Date.now()+clock.current;
  if(loading||authLoading||!loaded)return <p role="status">Loading competition…</p>;
@@ -94,7 +118,13 @@ function Attempt({id}){
  <div className="briefing panel stack"><h2>Before you start</h2>
  <div className="briefing-stats"><span><Layers aria-hidden="true"/>{e.count} questions</span><span><Timer aria-hidden="true"/>{e.seconds}s per question</span></div>
  <p>Choose an answer and tap Next. When time runs out, the quiz moves on.</p>
- {e.mode!=='practice' && <div className="fair-play"><ShieldAlert aria-hidden="true"/><p><strong>Fair play</strong>Stay on the quiz page. Leaving, using the clipboard or using a detected screenshot shortcut counts as a warning. The second warning ends your attempt.</p></div>}
  {e.mode==='paid'&&<div className="stack"><p>{eligible===false?'Register for this paid event, then sign in with your registered email.':'For this paid event, sign in with your registered email.'}</p>{eligible!==true && e.registrationUrl && <a className="arena-text-link" href={e.registrationUrl} target="_blank" rel="noopener noreferrer">Open event registration</a>}</div>}
-  {now>=e.closes?<p>This quiz is over.</p>:now<e.opens?<p>Entry opens {date(e.opens)}.</p>:!user?<Link className="btn" to={'/login?next='+encodeURIComponent(path)}>Sign in to enter</Link>:!profile?.fullName||!profile?.username||!profile?.phone?<Link className="btn" to={'/profile?required=1&next='+encodeURIComponent(path)}>Complete your profile</Link>:<button className="btn" onClick={()=>start()} disabled={busy}>{busy?'Starting…':eligible===false?'Check registration and start':'Start Quiz'}</button>}</div>}</section>
+ {e.mode!=='practice' && <div className="fair-play"><ShieldAlert aria-hidden="true"/><p><strong>Fair play</strong>Stay on the quiz page. Leaving, using the clipboard or using a detected screenshot shortcut counts as a warning. The second warning ends your attempt.</p></div>}
+ {directoryNow>=e.closes?<p>This quiz is over.</p>:
+   directoryNow<e.opens?<p>Entry opens {date(e.opens)}.</p>:
+   !profile?.fullName||!profile?.username||!profile?.phone?<Link className="btn" to={'/profile?required=1&next='+encodeURIComponent(path)}>Complete your profile</Link>:
+   e.mode==='practice'?<button className="btn" onClick={()=>start()} disabled={busy}>Start Quiz</button>:
+   e.mode==='paid'&&!eligible?<button className="btn" onClick={checkRegistration} disabled={busy}>Check registration</button>:
+   <QuizCheck challenge={challenge} onReady={ready} onVerified={token=>start(false,token)}/>}
+ </div>}</section>
 }

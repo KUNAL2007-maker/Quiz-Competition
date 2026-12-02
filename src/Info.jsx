@@ -24,6 +24,7 @@ const pages = {
     icon:Fingerprint, sections:[
       [UserRound,'Your account','We store your sign-in email, full name, username and WhatsApp number in your account and profile. Your email identifies your entry and, for invitation-only events, confirms eligibility.'],
       [ListChecks,'Your attempt','We record answers, timing, completion and fair-play warnings to score quizzes and determine eligibility.'],
+      [Fingerprint,'Quiz verification','Cloudflare Turnstile checks browser and network signals to help prevent automated entries. We send an event-specific account reference and limit repeated verification attempts.'],
       [Eye,'What others can see','Public standings show your username, rank, score and time. Your certificate uses your full name. Anyone you share its verification link with can check the award.'],
     ],
   },

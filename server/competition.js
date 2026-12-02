@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {db,mutate} from './cloud.js';
+import {verifyQuizStart} from './quizCheck.js';
 import {rankingPhase,resultsReleaseAt} from '../shared/results.js';
 import {requireThat,Fault,digest,emailKey,idOK,publicEvent,startAttempt,act,view,ranked} from './domain.js';
 export async function deck(id){
@@ -23,7 +24,7 @@ export async function publish(event,requestId){
   return summary;
 }
 export const attemptId=(eventId,uid)=>digest('attempt',eventId,uid);
-export async function play(e,u,b,now=Date.now(),admit=changes=>db.write(changes)){
+export async function play(e,u,b,now=Date.now(),admit=changes=>db.write(changes),checkStart=verifyQuizStart){
   const id=attemptId(e.id,u.uid),path='attempts/'+id;
   if(b.action==='start'){
     const existing=await db.get(path);
@@ -33,7 +34,9 @@ export async function play(e,u,b,now=Date.now(),admit=changes=>db.write(changes)
     }
     const profile=(await db.get('profiles/'+digest(u.uid)))?.data;
     const a=startAttempt(e,u,profile,now,randomUUID());
-    a.started+=3000;a.opened+=3000;a.deadline+=3000;
+    const verifiedAt=a.practice?now:await checkStart(e,u,b.captcha);
+    const delay=3000+Math.max(0,verifiedAt-now);
+    a.started+=delay;a.opened+=delay;a.deadline+=delay;
     // Starting returns the countdown. The first sync delivers question zero.
     a.lastSeenIndex=-1;
     const writes=[{path,data:a,version:existing?.version}];

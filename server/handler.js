@@ -4,6 +4,7 @@ import {deck,play,publish,board,standings,certificates,verify,stage,attemptId} f
 import {archiveDirectory,archiveSummary,archivedEvent,archivedBoard,verifyHistorical} from './archive.js';
 import {manage} from './manage.js';
 import {mailRoute} from './mail.js';
+import {quizChallenge} from './quizCheck.js';
 import {rankingPhase,resultsReleaseAt} from '../shared/results.js';
 async function parse(req){
   if(req.body!==undefined){const s=typeof req.body==='string'?req.body:JSON.stringify(req.body);requireThat(Buffer.byteLength(s)<600000,413,'Upload is too large.');return JSON.parse(s)}
@@ -55,7 +56,11 @@ export async function dispatch(method,path,b,user,ip){
       requireThat(a?.status==='completed'&&(a.practice||await stage(e)),403,'Answer review opens after the event finishes.');
       return {questions:e.questions.map((q,i)=>({...q,chosenIndex:a.answers[i]}))};
     }
-    if(get && !op){const a=(await db.get('attempts/'+attemptId(id,user.uid)))?.data;return {attempt:a?{status:a.status,nonce:a.nonce}:null,eligible:canEnterPaid(e,user)}}
+    if(get && !op){
+      const a=(await db.get('attempts/'+attemptId(id,user.uid)))?.data;
+      return {attempt:a?{status:a.status,nonce:a.nonce}:null,eligible:canEnterPaid(e,user),
+        challenge:!a && e.mode!=='practice'?quizChallenge(e,user):null};
+    }
   }
   throw new Fault(404,'Page not found.');
 }
