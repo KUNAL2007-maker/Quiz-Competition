@@ -136,9 +136,10 @@ export function Leaderboard() {
 export function FinalStandings() {
   const {id}=useParams(), {events,now,loading,error,refresh}=useEvents();
   const event=events.find(e=>e.id===id && e.mode!=='practice');
+  const recentlyFinished=event && directoryEvents([event],'finished',now).length>0;
   if(event && ['live','provisional'].includes(rankingPhase(event,now))) return <Navigate to={'/leaderboard/'+id} replace/>;
   return <section className="page arena-page"><ArenaHeader title="Final Standings" icon={Trophy}>Competition results and final placings.</ArenaHeader>
-    <Link className="arena-text-link" to="/competitions?view=history">Competition history</Link>
+    <Link className="arena-text-link" to={recentlyFinished?'/competitions?view=finished':'/competitions?view=history'}>{recentlyFinished?'Finished competitions':'Competition history'}</Link>
     <DirectoryError error={error} refresh={refresh}/>
     {event && eventPhase(event,now)==='closed'?<CompetitionBoard key={event.id} event={event} finalView/> :
       loading?<p role="status">Loading competition.</p> : !error && <EmptyState icon={Medal} title="Final standings unavailable">Choose a completed competition from History.</EmptyState>}

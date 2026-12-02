@@ -38,6 +38,20 @@ export function isQuizHost(claims, expected = process.env.HOST_EMAIL_SHA256) {
   if (!['google.com', 'password'].includes(claims.firebase?.sign_in_provider)) return false;
   return createHash('sha256').update(claims.email.trim().toLowerCase()).digest('hex') === expected;
 }
+export async function confirmHost(user,lookup=lookupHost){
+  const current=await lookup(user.uid);
+  requireThat(current?.localId===user.uid && current.emailVerified===true && !current.disabled &&
+    current.email?.toLowerCase()===user.email.toLowerCase() &&
+    user.authTime>=Number(current.validSince??0),401,'Please sign in again.');
+}
+async function lookupHost(uid){
+  const response=await fetch('https://identitytoolkit.googleapis.com/v1/projects/'+project()+'/accounts:lookup',{
+    method:'POST',headers:{Authorization:'Bearer '+await token(),'Content-Type':'application/json'},
+    body:JSON.stringify({localId:[uid]}),signal:AbortSignal.timeout(8000)
+  });
+  requireThat(response.ok,503,'Account verification is temporarily unavailable.');
+  return (await response.json()).users?.[0];
+}
 export async function identify(req){
   const raw=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
   if(!raw)return null;

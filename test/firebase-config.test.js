@@ -1,8 +1,18 @@
 import assert from 'node:assert/strict';
 import {createHash,generateKeyPairSync} from 'node:crypto';
 import test from 'node:test';
-import {isQuizHost,readSigningKey} from '../server/cloud.js';
+import {confirmHost,isQuizHost,readSigningKey} from '../server/cloud.js';
 import {profileData} from '../server/domain.js';
+
+test('host access requires an active verified account and a current session',async()=>{
+  const host={uid:'host',email:'host@example.invalid',authTime:100};
+  const record={localId:host.uid,email:host.email,emailVerified:true,validSince:'100'};
+  await confirmHost(host,async()=>record);
+  for(const update of [{disabled:true},{emailVerified:false},{validSince:'101'},{localId:'other'},{email:'other@example.invalid'}]){
+    await assert.rejects(confirmHost(host,async()=>({...record,...update})),{status:401});
+  }
+  await assert.rejects(confirmHost(host,async()=>null),{status:401});
+});
 
 test('only the configured verified identity can host', () => {
   const email = 'host@example.invalid';

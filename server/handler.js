@@ -1,4 +1,4 @@
-import {db,identify,mutate} from './cloud.js';
+import {db,identify,mutate,confirmHost} from './cloud.js';
 import {emailKey,digest,requireThat,profileData,eventData,Fault,canEnterPaid} from './domain.js';
 import {deck,play,publish,board,standings,certificates,verify,stage,attemptId} from './competition.js';
 import {archiveDirectory,archiveSummary,archivedEvent,archivedBoard,verifyHistorical} from './archive.js';
@@ -70,6 +70,7 @@ export default async function handler(req,res){
     let b={};if(req.method==='POST'){try{b=await parse(req)}catch(e){if(e.status)throw e;throw new Fault(400,'Invalid request data.')}}
     requireThat(b&&typeof b==='object'&&!Array.isArray(b),400,'Invalid request data.');
     const user=pub?null:await identify(req);
+    if(user?.admin && ['me','admin'].includes(route.split('/')[0]))await confirmHost(user);
     const result=await dispatch(req.method,route,b,user,req.headers['x-vercel-forwarded-for']||req.socket?.remoteAddress||'unknown');
     if(pub){
       const ttl=result.final?3600:route==='events'?10:15;
