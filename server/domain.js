@@ -34,9 +34,13 @@ export function registrationEmails(list){
   requireThat(Array.isArray(list)&&list.length<=2000,400,'Supply up to 2,000 email addresses.');
   const emails=[...new Set(list.map(emailKey))];
   requireThat(emails.every(x=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)&&x.length<255),400,'Supply valid registered email addresses.');
-  return emails.map(x=>digest(x));
+  return emails;
 }
-export const canEnterPaid=(event,user)=>event.mode!=='paid' || (user.verified && event.allowed.includes(digest(emailKey(user.email))));
+export function canEnterPaid(event,user){
+  if(event.mode!=='paid')return true;
+  const email=emailKey(user.email);
+  return user.verified && (event.registeredEmails?.includes(email) || event.allowed?.includes(digest(email)) || false);
+}
 export function eventData(b){
   const title=field(b.title,120,'the event title');
   const description=publicText(String(b.description||'').trim().slice(0,1500));
@@ -51,7 +55,7 @@ export function eventData(b){
   });
   requireThat(Buffer.byteLength(JSON.stringify(questions))<450000,400,'Question file is too large.');
   const paid=b.mode==='paid';
-  return {title,description,mode:b.mode,opens,closes,seconds,questions,allowed:paid?registrationEmails(b.emails||[]):[],...(paid?{registrationUrl:registrationLink(b.registrationUrl)}:{})};
+  return {title,description,mode:b.mode,opens,closes,seconds,questions,allowed:[],...(paid?{registeredEmails:registrationEmails(b.emails||[]),registrationUrl:registrationLink(b.registrationUrl)}:{})};
 }
 export function publicEvent(e){
   return {id:e.id,title:e.title,description:e.description,mode:e.mode,opens:e.opens,closes:e.closes,seconds:e.seconds,count:e.questions.length,...(e.mode==='paid'&&e.registrationUrl?{registrationUrl:e.registrationUrl}:{})};
@@ -86,7 +90,7 @@ export function act(a,e,b,now){
   advance(a,e,now);
   if(a.status!=='active')return;
   if(b.action==='incident'){
-    requireThat(idOK(b.incident)&&['hidden','copy','paste','cut','navigation','screenshot'].includes(b.kind),400,'Invalid warning.');
+    requireThat(idOK(b.incident)&&['hidden','copy','paste','cut','navigation','screenshot','fullscreen'].includes(b.kind),400,'Invalid warning.');
     if(!a.practice && !a.violations.includes(b.incident)){
       a.violations.push(b.incident);
       a.lastIncident=b.kind;

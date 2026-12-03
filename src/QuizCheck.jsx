@@ -57,6 +57,6 @@ export default function QuizCheck({challenge,onReady,onVerified}){
   return <div className="stack" aria-label="Quiz verification">
     <p>The countdown starts automatically after verification.</p>
     {message&&<p role="status">{message}</p>}
-    {running?<div ref={container}/>:<button className="btn" onClick={()=>{onReady();setMessage('');setRunning(true)}}>Verify and start</button>}
+    {running?<div ref={container}/>:<button className="btn" onClick={async()=>{if(await onReady()){setMessage('');setRunning(true)}}}>Verify and start</button>}
   </div>;
 }

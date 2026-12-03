@@ -1,5 +1,5 @@
 import {db} from './cloud.js';
-import {requireThat,publicEvent,eventData,idOK,registrationEmails,registrationLink} from './domain.js';
+import {requireThat,publicEvent,eventData,idOK,registrationEmails,registrationLink,digest} from './domain.js';
 import {stage} from './competition.js';
 
 export async function manage(id,body=null) {
@@ -8,7 +8,10 @@ export async function manage(id,body=null) {
   requireThat(deck && summary && !deck.data.deleted,404,'Competition unavailable.');
   const current=deck.data, revision=current.revision||0;
   const started=current.started || !!(await db.query('attempts',[['eventId','EQUAL',id]],[],1,['eventId'])).length;
-  if(!body)return {event:publicEvent(current),questions:current.questions,revision,locked:started,stopped:!!current.stoppedAt};
+  if(!body){
+    const registration=current.mode==='paid'?{emails:[...(current.registeredEmails||[])].sort(),legacyCount:current.allowed?.length||0}:undefined;
+    return {event:publicEvent(current),questions:current.questions,registration,revision,locked:started,stopped:!!current.stoppedAt};
+  }
   requireThat(body.revision===revision,409,'Another change was saved. Reload this competition.');
   const now=Date.now();
   const updated={...current,revision:revision+1};
@@ -17,11 +20,18 @@ export async function manage(id,body=null) {
     const valid=eventData({...body,mode:'open',emails:[]});
     requireThat(valid.closes>now,400,'Last entry must be in the future.');
     for(const key of ['title','description','opens','closes','seconds','questions'])updated[key]=valid[key];
-  }else if(body.action==='registration'){
-    requireThat(current.mode==='paid'&&!current.stoppedAt&&now<current.closes,409,'Registration is closed.');
-    updated.allowed=[...new Set([...current.allowed,...registrationEmails(body.emails||[])])];
-    requireThat(updated.allowed.length<=2000,400,'Up to 2,000 registrations are supported per event.');
-    if(body.registrationUrl!==undefined)updated.registrationUrl=registrationLink(body.registrationUrl);
+  }else if(body.action==='registration'||body.action==='restoreEmails'){
+    const restore=body.action==='restoreEmails';
+    requireThat(current.mode==='paid'&&(restore||(!current.stoppedAt&&now<current.closes)),409,'Registration is closed.');
+    const known=new Set(current.registeredEmails||[]), legacy=new Set(current.allowed||[]);
+    for(const email of registrationEmails(body.emails||[])){
+      const matched=legacy.delete(digest(email));
+      if(!restore||matched)known.add(email);
+    }
+    updated.registeredEmails=[...known];
+    updated.allowed=[...legacy];
+    requireThat(known.size+legacy.size<=2000,400,'Up to 2,000 registrations are supported per event.');
+    if(!restore&&body.registrationUrl!==undefined)updated.registrationUrl=registrationLink(body.registrationUrl);
   }else if(body.action==='stop'){
     requireThat(!current.stoppedAt&&current.closes>now,409,'Entry is already closed.');
     updated.stoppedAt=now;updated.closes=now;

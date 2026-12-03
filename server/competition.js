@@ -19,7 +19,13 @@ export async function publish(event,requestId){
   }catch(error){
     if(!requestId||error.status!==409)throw error;
     const existing=await db.get('decks/'+e.id);
-    requireThat(existing?.data.publishHash===e.publishHash,409,'The competition changed. Review the questions and publish again.');
+    let published=existing?.data.publishHash===e.publishHash;
+    if(!published&&event.mode==='paid'&&existing?.data.publishHash){
+      const {registeredEmails,...legacy}=event;
+      legacy.allowed=registeredEmails.map(email=>digest(email));
+      published=existing.data.publishHash===digest(legacy);
+    }
+    requireThat(published,409,'The competition changed. Review the questions and publish again.');
   }
   return summary;
 }

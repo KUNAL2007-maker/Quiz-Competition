@@ -28,7 +28,14 @@ test('only the verified host can add paid registrations during play; the next en
   assert.equal(updated.event.allowed,undefined);assert.equal(updated.event.questions,undefined);
   assert.equal((await self()).eligible,true);
   const saved=docs.get('decks/'+id).data;
-  assert.equal(saved.allowed.length,2);assert.deepEqual(saved.questions,deck.questions);
+  assert.equal(saved.allowed.length,1);assert.deepEqual(saved.questions,deck.questions);
+  assert.deepEqual((await dispatch('GET',path,{},host)).registration,{emails:['member@example.invalid'],legacyCount:1});
+  assert.equal(updated.event.registeredEmails,undefined);
+  assert.equal((await self()).registration,undefined);
+  await dispatch('POST',path,{action:'stop',revision:1},host);
+  await dispatch('POST',path,{action:'restoreEmails',revision:2,emails:['EARLIER@example.invalid','stranger@example.invalid']},host);
+  assert.deepEqual((await dispatch('GET',path,{},host)).registration,{emails:['earlier@example.invalid','member@example.invalid'],legacyCount:0});
+  assert.equal(docs.get('events/'+id).data.registeredEmails,undefined);
   assert.equal(startAttempt(saved,user,{username:'Member',fullName:'Member',phone:'9876541230'},now,'n').status,'active');
 });
 test('host reviews, edits, stops and removes a competition without erasing issued records',async t=>{

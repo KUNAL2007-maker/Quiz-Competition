@@ -54,6 +54,7 @@ function ManageCompetition({id, onSaved, onDeleted, onCopy}) {
     try{
       const body={action,revision:record.revision};
       if(action==='registration')Object.assign(body,{emails:fields.get('emails').split(/[\s,;]+/).filter(Boolean),registrationUrl:fields.get('registrationUrl')});
+      if(action==='restoreEmails')body.emails=fields.get('emails').split(/[\s,;]+/).filter(Boolean);
       if(action==='edit')Object.assign(body,{title:fields.get('title'),description:fields.get('description'),
         opens:new Date(fields.get('opens')).getTime(),closes:new Date(fields.get('closes')).getTime(),
         seconds:Number(fields.get('seconds')),questions:readyQuestions(rows)});
@@ -67,6 +68,15 @@ function ManageCompetition({id, onSaved, onDeleted, onCopy}) {
   return <div className="stack">{message&&<p role="status">{message}</p>}{error&&<p role="alert" className="notice">{error}</p>}
     {!record?(error?<button type="button" onClick={()=>setReload(x=>x+1)}>Retry</button>:<p role="status">Loading questions…</p>):<>
       <h3>{record.event.title}</h3>
+      {record.registration && <section className="admin-form stack" aria-label="Paid registrations">
+        <h3>Paid registrations ({record.registration.emails.length+record.registration.legacyCount})</h3>
+        {record.registration.emails.length>0?<ul className="paid-roster">{record.registration.emails.map(email=><li key={email}>{email}</li>)}</ul>:!record.registration.legacyCount&&<p>No registrations yet.</p>}
+        {record.registration.legacyCount>0&&<form className="stack" onSubmit={e=>{e.preventDefault();save('restoreEmails',new FormData(e.currentTarget))}}>
+          <p>{record.registration.legacyCount} earlier {record.registration.legacyCount===1?'registration was':'registrations were'} saved without a readable email. Paste the original list to display matching addresses.</p>
+          <label>Original email list<textarea rows={2} name="emails" required/></label>
+          <button disabled={busy}>Match earlier registrations</button>
+        </form>}
+      </section>}
       {record.locked&&!record.event.archived&&record.event.mode!=='practice'&&<section className="stack">
         <button type="button" disabled={busy} onClick={reviewTiming}>Review unusually fast results</button>
         {fastResults && <div role="status">

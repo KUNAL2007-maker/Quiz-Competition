@@ -112,3 +112,4 @@
 .quiz-warning svg {color:#ffcb76}
 .quiz-warning h2,.quiz-warning p {margin:.75rem 0;line-height:1.45}
 .quiz-warning button {width:100%}
+.official-questions[hidden]{display:none!important}.official-questions[data-concealed]{visibility:hidden}.quiz-watermark{overflow-wrap:anywhere}.official-questions{user-select:none;-webkit-user-select:none}@media print{.official-questions{display:none!important}}
