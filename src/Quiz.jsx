@@ -209,7 +209,19 @@ function Attempt({id,hostTest}){
  {e.mode==='paid'&&<p className="ticket-prize">Paid event{e.prizePool>0&&<strong>Prize pool {formatRupees(e.prizePool)}</strong>}</p>}
  <p>Choose an answer and tap Next. When time runs out, the quiz moves on.</p>
  {!hostTest&&e.mode==='paid'&&<div className="stack"><p>{eligible===false?'Register for this paid event, then sign in with your registered email.':'For this paid event, sign in with your registered email.'}</p>{eligible!==true && e.registrationUrl && <a className="arena-text-link" href={e.registrationUrl} target="_blank" rel="noopener noreferrer">Open event registration</a>}</div>}
- {e.mode!=='practice'&&<div className="stack"><div className="fair-play"><ShieldAlert aria-hidden="true"/><p><strong>Fair play</strong>Work independently and keep questions private. Return within {policy.grace} seconds after an interruption. The timer keeps running. {policy.threshold} qualifying incidents end an attempt. Technical issues can be reviewed.</p></div>
+ {e.mode!=='practice'&&<div className="stack">
+   <section className="fair-play" aria-labelledby="fair-play-title">
+     <ShieldAlert aria-hidden="true"/>
+     <div>
+       <h3 id="fair-play-title">Fair play</h3>
+       <ul style={{margin:'.45rem 0 0',paddingInlineStart:'1.2rem',lineHeight:1.65,listStyleType:'disc'}}>
+         <li>Work independently and keep questions private.</li>
+         <li>The timer keeps running during interruptions.</li>
+         <li>Your attempt ends after <b>{policy.threshold} qualifying incidents</b>.</li>
+         <li>If a technical issue affects your attempt, you can request a review.</li>
+       </ul>
+     </div>
+   </section>
  <label className="choice"><input type="checkbox" checked={rules} onChange={ev=>setRules(ev.target.checked)}/>I agree to the competition rules.</label>
  {(compat||policy.mode==='strict')&&<small role="status">{compat||'Full screen is required for this event.'}</small>}</div>}
  {hostTest?<button className="btn" disabled={busy||!online||(e.mode!=='practice'&&!rules)} onClick={()=>startTest()}>Start test quiz</button>:directoryNow>=e.closes?<p>This quiz is over.</p>:
