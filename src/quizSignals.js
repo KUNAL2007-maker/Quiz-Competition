@@ -16,8 +16,3 @@ export function fullQuizWindow(doc=document,win=window){
   return !(win.outerWidth>0 && win.outerWidth<availWidth*.88 ||
            win.outerHeight>0 && win.outerHeight<availHeight*.88);
 }
-export function watchQuizWindow(update){
-  const events=[[document,'fullscreenchange'],[document,'webkitfullscreenchange'],[window,'resize'],[window,'pageshow']];
-  for(const [target,name] of events)target.addEventListener(name,update);
-  return ()=>{for(const [target,name] of events)target.removeEventListener(name,update)};
-}

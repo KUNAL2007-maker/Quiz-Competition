@@ -1,16 +1,19 @@
+import {settings} from './integrity.js';
+import {securityReview} from './securityReview.js';
 import {db} from './cloud.js';
 import {requireThat,publicEvent,eventData,idOK,registrationEmails,registrationLink,digest} from './domain.js';
 import {stage} from './competition.js';
 
-export async function manage(id,body=null) {
+export async function manage(id,body=null,host) {
   requireThat(idOK(id),400,'Invalid competition.');
   const [deck,summary]=await Promise.all([db.get('decks/'+id), db.get('events/'+id)]);
   requireThat(deck && summary && !deck.data.deleted,404,'Competition unavailable.');
   const current=deck.data, revision=current.revision||0;
+  if(['monitor','review'].includes(body?.action))return securityReview(current,body,host);
   const started=current.started || !!(await db.query('attempts',[['eventId','EQUAL',id]],[],1,['eventId'])).length;
   if(!body){
     const registration=current.mode==='paid'?{emails:[...(current.registeredEmails||[])].sort(),legacyCount:current.allowed?.length||0}:undefined;
-    return {event:publicEvent(current),questions:current.questions,registration,revision,locked:started,stopped:!!current.stoppedAt};
+    return {event:publicEvent(current),questions:current.questions,security:settings(current.security),registration,revision,locked:started,stopped:!!current.stoppedAt};
   }
   requireThat(body.revision===revision,409,'Another change was saved. Reload this competition.');
   const now=Date.now();
@@ -20,6 +23,7 @@ export async function manage(id,body=null) {
     const valid=eventData({...body,mode:'open',emails:[]});
     requireThat(valid.closes>now,400,'Last entry must be in the future.');
     for(const key of ['title','description','opens','closes','seconds','questions'])updated[key]=valid[key];
+    if(body.security)updated.security=settings(body.security);
   }else if(body.action==='registration'||body.action==='restoreEmails'){
     const restore=body.action==='restoreEmails';
     requireThat(current.mode==='paid'&&(restore||(!current.stoppedAt&&now<current.closes)),409,'Registration is closed.');

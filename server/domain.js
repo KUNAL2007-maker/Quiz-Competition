@@ -1,3 +1,5 @@
+import {assignment,item,settings,incident,logSignals} from './integrity.js';
+import {defaultSecurity,legacySecurity} from '../shared/security.js';
 import {createHash} from 'node:crypto';
 export class Fault extends Error {
   constructor(status,message){super(message);this.status=status}
@@ -55,7 +57,7 @@ export function eventData(b){
   });
   requireThat(Buffer.byteLength(JSON.stringify(questions))<450000,400,'Question file is too large.');
   const paid=b.mode==='paid';
-  return {title,description,mode:b.mode,opens,closes,seconds,questions,allowed:[],...(paid?{registeredEmails:registrationEmails(b.emails||[]),registrationUrl:registrationLink(b.registrationUrl)}:{})};
+  return {...(b.security?{security:settings(b.security)}:{}),title,description,mode:b.mode,opens,closes,seconds,questions,allowed:[],...(paid?{registeredEmails:registrationEmails(b.emails||[]),registrationUrl:registrationLink(b.registrationUrl)}:{})};
 }
 export function publicEvent(e){
   return {id:e.id,title:e.title,description:e.description,mode:e.mode,opens:e.opens,closes:e.closes,seconds:e.seconds,count:e.questions.length,...(e.mode==='paid'&&e.registrationUrl?{registrationUrl:e.registrationUrl}:{})};
@@ -66,11 +68,14 @@ export function startAttempt(event,user,profile,now,nonce){
   requireThat(!event.stoppedAt&&!event.deleted,409,'This quiz is over.');
   requireThat(now>=event.opens&&now<event.closes,409,now<event.opens?'Entry has not opened yet.':'This quiz is over.');
   requireThat(canEnterPaid(event,user),403,'Register for this paid event and sign in with your registered email to enter.');
-  return {uid:user.uid,eventId:event.id,username:profile.username,fullName:profile.fullName,status:'active',practice:event.mode==='practice',index:0,opened:now,started:now,deadline:now+event.questions.length*event.seconds*1000,answers:[],elapsed:0,score:0,violations:[],nonce,lastSeenIndex:0};
+  const policy=settings(event.security);
+  return {policy,assignment:assignment(event,policy),uid:user.uid,eventId:event.id,username:profile.username,fullName:profile.fullName,status:'active',practice:event.mode==='practice',index:0,opened:now,started:now,deadline:now+event.questions.length*event.seconds*1000,answers:[],elapsed:0,score:0,violations:[],nonce,lastSeenIndex:0};
 }
 function record(a,e,option,ms){
-  a.answers.push(option);
-  a.score+=Number(option===e.questions[a.index].correctIndex);
+  const {q,options}=item(a,e,a.index);
+  const chosen=option===null?null:options[option];
+  a.answers.push(chosen);
+  a.score+=Number(chosen===q.correctIndex);
   a.elapsed+=ms;
   a.index++;
   a.opened+=ms;
@@ -87,19 +92,15 @@ export function act(a,e,b,now){
   if(b.action==='incident' && (now<a.started || a.lastSeenIndex<0))return;
   const duration=e.seconds*1000;
   const currentBefore=a.index;
+  logSignals(a,b.signals,now);
   advance(a,e,now);
   if(a.status!=='active')return;
   if(b.action==='incident'){
-    requireThat(idOK(b.incident)&&['hidden','copy','paste','cut','navigation','screenshot','fullscreen'].includes(b.kind),400,'Invalid warning.');
-    if(!a.practice && !a.violations.includes(b.incident)){
-      a.violations.push(b.incident);
-      a.lastIncident=b.kind;
-      if(a.violations.length>=3){a.status='disqualified';a.finished=now;return}
-    }
+    incident(a,b,now);
   }else if(b.action==='answer'){
     requireThat(Number.isInteger(b.index)&&b.index>=0&&b.index<=a.index,409,'Refresh this question.');
     if(b.index===a.index && currentBefore===a.index){
-      requireThat(Number.isInteger(b.option)&&b.option>=0&&b.option<e.questions[a.index].options.length,400,'Select an option.');
+      requireThat(Number.isInteger(b.option)&&b.option>=0&&b.option<item(a,e,a.index).options.length,400,'Select an option.');
       record(a,e,b.option,Math.max(0,Math.min(duration,now-a.opened)));
       if(a.index===e.questions.length){a.status='completed';a.finished=now;return}
     }
@@ -107,9 +108,9 @@ export function act(a,e,b,now){
   a.lastSeenIndex=a.index;
 }
 export function view(a,e){
-  const base={status:a.status,index:a.index,nonce:a.nonce,count:e.questions.length,warnings:a.violations.length,lastIncident:a.lastIncident,deadline:a.deadline};
+  const base={policy:a.policy||legacySecurity,screen:a.screen||'fullscreen',status:a.status,index:a.index,nonce:a.nonce,count:e.questions.length,warnings:a.violations.length-(a.forgiven||0),lastIncident:a.lastIncident,deadline:a.deadline};
   if(a.status==='active'&&Date.now()<a.started)return {...base,status:'countdown',begins:a.started};
-  if(a.status==='active'){const q=e.questions[a.index];return {...base,question:{text:q.text,options:q.options},expires:a.opened+e.seconds*1000}}
+  if(a.status==='active'){const {q,options}=item(a,e,a.index);return {...base,question:{text:q.text,options:options.map(i=>q.options[i])},expires:a.opened+e.seconds*1000}}
   return {...base,score:a.score,elapsed:a.elapsed};
 }
 export function ranked(rows){

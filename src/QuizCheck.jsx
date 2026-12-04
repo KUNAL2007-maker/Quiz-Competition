@@ -25,8 +25,8 @@ function loadTurnstile(){
   return loading;
 }
 
-export default function QuizCheck({challenge,onReady,onVerified}){
-  const container=useRef(null);
+export default function QuizCheck({challenge,onReady,onVerified,disabled}){
+  const container=useRef(null),preparing=useRef(false);
   const [running,setRunning]=useState(false);
   const [message,setMessage]=useState('');
   useEffect(()=>{
@@ -57,6 +57,6 @@ export default function QuizCheck({challenge,onReady,onVerified}){
   return <div className="stack" aria-label="Quiz verification">
     <p>The countdown starts automatically after verification.</p>
     {message&&<p role="status">{message}</p>}
-    {running?<div ref={container}/>:<button className="btn" onClick={async()=>{if(await onReady()){setMessage('');setRunning(true)}}}>Verify and start</button>}
+    {running?<div ref={container}/>:<button className="btn" disabled={disabled} onClick={async()=>{if(preparing.current)return;preparing.current=true;try{if(await onReady()){setMessage('');setRunning(true)}}finally{preparing.current=false}}}>Verify and start</button>}
   </div>;
 }

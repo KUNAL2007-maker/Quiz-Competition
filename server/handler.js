@@ -1,3 +1,4 @@
+import {item,settings} from './integrity.js';
 import {db,identify,mutate,confirmHost} from './cloud.js';
 import {emailKey,digest,requireThat,profileData,eventData,Fault,canEnterPaid} from './domain.js';
 import {deck,play,publish,board,standings,certificates,verify,stage,attemptId} from './competition.js';
@@ -45,7 +46,7 @@ export async function dispatch(method,path,b,user,ip){
     if(!op)return {event:await publish(eventData(b),b.requestId)};
     const archive=archivedEvent(op);
     if(archive){requireThat(get,409,'This historical competition is read-only.');return {event:archiveSummary(archive),questions:archive.questions,locked:true,stopped:true,revision:0};}
-    return manage(op,get?null:b);
+    return manage(op,get?null:b,user);
   }
   if(key==='certificates'&&get)return {certificates:await certificates(user)};
   if(key==='quiz'&&id){
@@ -54,11 +55,11 @@ export async function dispatch(method,path,b,user,ip){
     if(get && op==='review'){
       const a=(await db.get('attempts/'+attemptId(id,user.uid)))?.data;
       requireThat(a?.status==='completed'&&(a.practice||await stage(e)),403,'Answer review opens after the event finishes.');
-      return {questions:e.questions.map((q,i)=>({...q,chosenIndex:a.answers[i]}))};
+      return {questions:e.questions.map((_,i)=>({...item(a,e,i).q,chosenIndex:a.answers[i]}))};
     }
     if(get && !op){
       const a=(await db.get('attempts/'+attemptId(id,user.uid)))?.data;
-      return {attempt:a?{status:a.status,nonce:a.nonce}:null,eligible:canEnterPaid(e,user),
+      return {policy:settings(e.security),attempt:a?{status:a.status,nonce:a.nonce}:null,eligible:canEnterPaid(e,user),
         challenge:!a && e.mode!=='practice'?quizChallenge(e,user):null};
     }
   }

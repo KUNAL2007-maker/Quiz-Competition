@@ -40,6 +40,8 @@ export async function play(e,u,b,now=Date.now(),admit=changes=>db.write(changes)
     }
     const profile=(await db.get('profiles/'+digest(u.uid)))?.data;
     const a=startAttempt(e,u,profile,now,randomUUID());
+    a.screen=['fullscreen','fallback','accessible','disabled'].includes(b.screen)?b.screen:'unknown';
+    requireThat(a.practice||a.policy.mode!=='strict'||a.screen==='fullscreen',409,'This competition requires full screen.');
     const verifiedAt=a.practice?now:await checkStart(e,u,b.captcha);
     const delay=3000+Math.max(0,verifiedAt-now);
     a.started+=delay;a.opened+=delay;a.deadline+=delay;

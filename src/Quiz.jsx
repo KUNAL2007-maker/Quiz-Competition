@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState,useSyncExternalStore} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {Link,Navigate,useBlocker,useParams} from 'react-router-dom';
 import {useAccount,Msg} from './account';
 import {rankingPhase} from '../shared/results.js';
@@ -6,16 +6,19 @@ import {useEvents} from './events';
 import {api,date,duration} from './client';
 import {Layers, ShieldAlert, Timer} from 'lucide-react';
 import QuizCheck from './QuizCheck';
-import {screenshotShortcut,fullscreenElement,fullQuizWindow,watchQuizWindow} from './quizSignals.js';
-function Warning({number,kind,onReturn}){
+import {fullscreenElement} from './quizSignals.js';
+import {defaultSecurity} from '../shared/security.js';
+import {useFairPlay} from './useFairPlay.js';
+function Warning({number,limit,kind,message,onReturn}){
  const dialog=useRef(null);
  useEffect(()=>{dialog.current.showModal()},[]);
- const reason={hidden:'The quiz tab was hidden.',fullscreen:'The quiz left full screen.',navigation:'You tried to leave the quiz.',screenshot:'A screenshot shortcut was detected.',copy:'Copying is blocked.',paste:'Pasting is blocked.',cut:'Cutting is blocked.'};
+ const reason={hidden:'The quiz tab was hidden.',fullscreen:'The quiz left full screen.',navigation:'You tried to leave the quiz.',copy:'Copying is blocked.',paste:'Pasting is blocked.',cut:'Cutting is blocked.'};
  return <dialog className="quiz-warning" ref={dialog} role="alertdialog" aria-labelledby="warning-title" aria-describedby="warning-body" onCancel={e=>e.preventDefault()}>
    <ShieldAlert aria-hidden="true" size={30}/>
-   <h2 id="warning-title">{number===1?'Warning 1 of 2':'Final warning · 2 of 2'}</h2>
-   <p id="warning-body">{reason[kind]} {number===1?'You have one warning left.':'Another incident will disqualify you.'} The timer is running.</p>
-   <button className="btn" onClick={onReturn}>Return to question</button>
+   <h2 id="warning-title">Fair play warning · {number} of {limit}</h2>
+   <p id="warning-body">{reason[kind]} {limit-number===1?'Another qualifying incident will end your attempt.':'Stay in the quiz to continue.'} The timer is running.</p>
+   {message&&<p role="status">{message}</p>}
+   <button className="btn" onClick={onReturn}>Resume quiz</button>
  </dialog>;
 }
 function sound(ctx,frequency){if(!ctx||ctx.state!=='running')return;const tone=ctx.createOscillator(),gain=ctx.createGain();tone.type='sine';tone.frequency.value=frequency;gain.gain.setValueAtTime(.055,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.17);tone.connect(gain);gain.connect(ctx.destination);tone.start();tone.stop(ctx.currentTime+.18)}
@@ -25,10 +28,27 @@ function Attempt({id}){
  const [state,setState]=useState(null),[loaded,setLoaded]=useState(false),[option,setOption]=useState(null),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false),[tick,setTick]=useState(0),[review,setReview]=useState(null);
  const active=useRef(null),clock=useRef(0),chain=useRef(Promise.resolve()),mounted=useRef(true),nextSync=useRef(0),audio=useRef(null),beep=useRef(-1),inFlight=useRef(false);
  const path='/quiz/'+id;
- const [acknowledged,setAcknowledged]=useState(0);
+ const [acknowledged,setAcknowledged]=useState(0),ackAttempt=useRef(null);
+ const ackKey=nonce=>'quiz-warning-read:'+user.uid+':'+id+':'+nonce;
+ function acknowledge(count){setAcknowledged(count);try{sessionStorage.setItem(ackKey(state.nonce),String(count))}catch{}}
+ const [reporting,setReporting]=useState(false);
  const warningPending=useRef(false);
- const ownsFullscreen=useRef(false),printHeld=useRef(false),questionPanel=useRef(null);
- const fullWindow=useSyncExternalStore(watchQuizWindow,fullQuizWindow);
+ const ownsFullscreen=useRef(false),questionPanel=useRef(null),screen=useRef('unknown'),signalQueue=useRef([]);
+ const [prePolicy,setPrePolicy]=useState(defaultSecurity),[rules,setRules]=useState(false),[accessible,setAccessible]=useState(false),[compat,setCompat]=useState(''),[online,setOnline]=useState(navigator.onLine);
+ const policy=state?.policy||prePolicy;
+ function signal(kind,duration=0){
+   if(!policy.logging||signalQueue.current.length>=12||signalQueue.current.some(s=>s.kind===kind&&Date.now()-s.when<1000))return;
+   signalQueue.current.push({id:crypto.randomUUID(),kind,duration,when:Date.now()})
+ }
+ async function sendAction(body){
+   const signals=signalQueue.current.slice();
+   const result=await api(path,{...body,...(signals.length?{signals}:{})});
+   signalQueue.current=signalQueue.current.filter(x=>!signals.includes(x));return result;
+ }
+ useEffect(()=>{const change=()=>{setOnline(navigator.onLine);if(!navigator.onLine)signal('offline')};
+   window.addEventListener('online',change);window.addEventListener('offline',change);
+   return()=>{window.removeEventListener('online',change);window.removeEventListener('offline',change)}
+ },[policy.logging]);
  const [eligible,setEligible]=useState(null),[challenge,setChallenge]=useState(null);
  const officialAttempt=!!(loaded && e && e.mode!=='practice' && state?.status==='active' && state.question);
  const blocker=useBlocker(!!user && officialAttempt);
@@ -41,6 +61,7 @@ function Attempt({id}){
  useEffect(()=>leaveFullscreen,[]);
  useEffect(()=>{if(state && !['countdown','active'].includes(state.status))leaveFullscreen()},[state?.status]);
  async function enterFullscreen(){
+   if(policy.mode==='disabled'||(accessible&&policy.mode==='adaptive')){screen.current=accessible?'accessible':'disabled';setCompat('Normal quiz mode is ready.');return true}
    try{
      const root=document.documentElement,request=root.requestFullscreen||root.webkitRequestFullscreen;
      if(fullscreenElement()!==root){
@@ -49,17 +70,23 @@ function Attempt({id}){
        ownsFullscreen.current=true;
        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
      }
-     if(!fullQuizWindow()){setMsg('Expand the browser to the whole display, close split screen, and try again.');return false}
-     setMsg('');return true;
-   }catch{setMsg('Full screen is required. Allow full screen or open this quiz in a browser that supports it.');return false}
+     if(fullscreenElement()!==root)throw Error();
+     screen.current='fullscreen';setCompat('Full screen is ready.');setMsg('');return true;
+   }catch{
+     if(policy.mode==='strict'){setMsg('This event requires full screen. Allow full screen or try a supported browser.');return false}
+     screen.current='fallback';setCompat('Full screen is unavailable. You can continue in normal quiz mode.');return true
+   }
  }
- const apply=r=>{if(!mounted.current)return;clock.current=r.serverNow-Date.now();if(r.index!==active.current?.index||r.nonce!==active.current?.nonce)setOption(null);active.current=r;setState(r)};
+ const apply=r=>{if(!mounted.current)return;
+   if(ackAttempt.current!==r.nonce){ackAttempt.current=r.nonce;let count=0;try{count=Number(sessionStorage.getItem(ackKey(r.nonce)))||0}catch{}setAcknowledged(Math.min(r.warnings||0,count))}
+   clock.current=r.serverNow-performance.now();if(r.index!==active.current?.index||r.nonce!==active.current?.nonce)setOption(null);active.current=r;setState(r)};
  const pendingKey=(a)=>'no-incidents:'+user.uid+':'+id+':'+a.nonce;
  function pending(a){try{return JSON.parse(sessionStorage.getItem(pendingKey(a))||'[]')}catch{return []}}
  async function flush(a){
    const key=pendingKey(a);
    for(const incident of pending(a)){const response=await api(path,{action:'incident',nonce:a.nonce,...incident});apply(response);
      sessionStorage.setItem(key,JSON.stringify(pending(a).filter(i=>i.incident!==incident.incident)));if(response.status!=='active')break}
+   if(!pending(a).length && warningPending.current){warningPending.current=false;setReporting(false)}
  }
  function enqueue(task){
    chain.current=chain.current.then(async()=>{if(!mounted.current)return;try{setMsg('');await task()}catch(err){if(mounted.current)setMsg(err.message)}});
@@ -67,82 +94,54 @@ function Attempt({id}){
  }
  function sync(){
    if(inFlight.current)return;inFlight.current=true;
-   return enqueue(async()=>{const a=active.current;if(a?.nonce){await flush(a);apply(await api(path,{action:'sync',nonce:a.nonce}))}}).finally(()=>{inFlight.current=false});
+   return enqueue(async()=>{const a=active.current;if(a?.nonce){await flush(a);apply(await sendAction({action:'sync',nonce:a.nonce}))}}).finally(()=>{inFlight.current=false});
  }
  useEffect(()=>{mounted.current=true;let alive=true;
-   if(user && !e?.archived){api(path).then(async r=>{if(!alive)return;setEligible(r.eligible);setChallenge(r.challenge);if(r.attempt){active.current=r.attempt;await sync()}}).catch(err=>alive&&setMsg(err.message)).finally(()=>alive&&setLoaded(true))}else setLoaded(true);
+   if(user && !e?.archived){api(path).then(async r=>{if(!alive)return;setEligible(r.eligible);setChallenge(r.challenge);setPrePolicy(r.policy||defaultSecurity);if(r.attempt){signal('resumed');active.current=r.attempt;await sync()}}).catch(err=>alive&&setMsg(err.message)).finally(()=>alive&&setLoaded(true))}else setLoaded(true);
    return()=>{mounted.current=false;alive=false;audio.current?.close().catch(()=>{})}},[id,user?.uid]);
  useEffect(()=>{if(!['active','countdown'].includes(state?.status))return;
-  const timer=setInterval(()=>{const now=Date.now()+clock.current;setTick(n=>n+1);
+  const timer=setInterval(()=>{const now=performance.now()+clock.current;setTick(n=>n+1);
    const remaining=(state.status==='countdown'?state.begins:state.expires)-now;
    if(state.status==='countdown'){const n=Math.ceil(remaining/1000);if(n!==beep.current&&n>=0){beep.current=n;sound(audio.current,n?480:880)}}
-   if(remaining<=0&&Date.now()>nextSync.current){nextSync.current=Date.now()+2500;sync()}
+   if(remaining<=0&&navigator.onLine&&Date.now()>nextSync.current){nextSync.current=Date.now()+2500;sync()}
   },200);
-  const online=()=>sync();window.addEventListener('online',online);return()=>{clearInterval(timer);window.removeEventListener('online',online)}
+  const online=()=>{nextSync.current=0;sync()};window.addEventListener('online',online);return()=>{clearInterval(timer);window.removeEventListener('online',online)}
  },[state?.index,state?.status,state?.nonce]);
- function reportIncident(kind){
+ function reportIncident(kind,incident=crypto.randomUUID(),duration=0){
      const a=active.current;
      if(!officialAttempt || !a?.question || a.status!=='active' || warningPending.current || a.warnings>acknowledged)return;
-     warningPending.current=true;
-     const value={incident:crypto.randomUUID(),kind};
+     warningPending.current=true;setReporting(true);
+     const value={incident,kind,duration};
      let stored=false;
-     try{sessionStorage.setItem(pendingKey(a),JSON.stringify([value]));stored=true}catch{}
+     try{sessionStorage.setItem(pendingKey(a),JSON.stringify([...pending(a).filter(x=>x.incident!==incident),value]));stored=true}catch{}
      enqueue(async()=>{
        if(stored)await flush(a);
        else apply(await api(path,{action:'incident',nonce:a.nonce,...value}));
-     }).finally(()=>{if(!pending(a).length)warningPending.current=false});
+     }).finally(()=>{if(!pending(a).length){warningPending.current=false;setReporting(false)}});
    }
  useEffect(()=>{
    if(blocker.state!=='blocked')return;
    blocker.reset();
-   if(officialAttempt)reportIncident('navigation');
+   setMsg('Your quiz is still open. Continue with the current question.');
  },[blocker,officialAttempt]);
- useEffect(()=>{if(!officialAttempt)return;
-   let hidden=document.hidden,wasFullscreen=!!fullscreenElement(),captureUntil=0,restoreTimer;
-   const panel=questionPanel.current;
-   function protect(){
-     if(panel)panel.toggleAttribute('data-concealed',document.hidden||!document.hasFocus()||Date.now()<captureUntil);
+ const guard=useFairPlay({active:officialAttempt,nonce:state?.nonce,policy,screen:screen.current==='unknown'?state?.screen:screen.current,report:reportIncident,signal,enter:enterFullscreen,waiting:()=>warningPending.current||active.current?.warnings>acknowledged});
+ const warned=officialAttempt&&state.warnings>acknowledged;
+ const covered=officialAttempt&&(guard.interrupted||warned||reporting);
+ useEffect(()=>{if(state?.status==='active'&&!covered){questionPanel.current?.querySelector('legend')?.focus({preventScroll:true});window.scrollTo(0,0)}},[state?.status,state?.index,covered]);
+ function clipboard(ev){
+   if(!officialAttempt||!policy.clipboard||covered)return;
+   let kind=ev.type;
+   if(kind==='keydown'){
+     if(!(ev.ctrlKey||ev.metaKey)||ev.altKey||ev.repeat)return;
+     kind={KeyC:'copy',KeyV:'paste',KeyX:'cut'}[ev.code];if(!kind)return
    }
-   function screenChange(){
-     const full=!!fullscreenElement();
-     if(wasFullscreen&&!full)reportIncident('fullscreen');
-     wasFullscreen=full;
-   }
-   protect();
-   function incident(ev){
-     if(ev.type==='visibilitychange'){
-       protect();
-       if(document.hidden && !hidden)reportIncident('hidden');
-       hidden=document.hidden;
-       return;
-     }
-     if(ev.type==='keydown'||ev.type==='keyup'){
-       if(ev.type==='keydown' && (ev.ctrlKey||ev.metaKey) && !ev.altKey){
-         const kind={KeyC:'copy',KeyV:'paste',KeyX:'cut'}[ev.code];
-         if(kind){ev.preventDefault();if(!ev.repeat)reportIncident(kind);return}
-       }
-       if(!screenshotShortcut(ev))return;
-       if(ev.cancelable)ev.preventDefault();
-       const isPrint=ev.key==='PrintScreen'||ev.code==='PrintScreen'||ev.keyCode===44;
-       if(isPrint && ev.type==='keyup' && printHeld.current){printHeld.current=false;return}
-       if(isPrint)printHeld.current=ev.type==='keydown';
-       captureUntil=Date.now()+1200;clearTimeout(restoreTimer);protect();
-       restoreTimer=setTimeout(protect,1250);
-       reportIncident('screenshot');return;
-     }
-     ev.preventDefault();reportIncident(ev.type);
-   }
-   const kinds=['visibilitychange','copy','paste','cut','keydown','keyup'];
-   kinds.forEach(k=>document.addEventListener(k,incident,true));
-   for(const k of ['focus','blur'])window.addEventListener(k,protect);
-   for(const k of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(k,screenChange);
-   return()=>{
-     clearTimeout(restoreTimer);panel?.removeAttribute('data-concealed');
-     kinds.forEach(k=>document.removeEventListener(k,incident,true));
-     for(const k of ['focus','blur'])window.removeEventListener(k,protect);
-     for(const k of ['fullscreenchange','webkitfullscreenchange'])document.removeEventListener(k,screenChange);
-   };
- },[officialAttempt,state?.nonce,acknowledged]);
+   ev.preventDefault();
+   if(['copy','cut','paste'].includes(kind))reportIncident(kind)
+ }
+ function prepare(){
+   if(!rules||!navigator.onLine){setMsg('Accept the rules and connect to the internet before starting.');return false}
+   ready();return enterFullscreen();
+ }
  function ready(){
    setMsg('');
    try{
@@ -162,42 +161,46 @@ function Attempt({id}){
    }catch(error){setMsg(error.message)}finally{setBusy(false)}
  }
  async function start(retry=false,captcha){
-   if(e.mode!=='practice'&&!fullQuizWindow()){setMsg('Return to full screen, then verify again.');return}
+   if(e.mode!=='practice'&&screen.current==='fullscreen'&&!fullscreenElement()){setMsg('Return to full screen and verify again.');return}
    if(!captcha)ready();
    setBusy(true);
-   try{apply(await api(path,{action:'start',retry,captcha}));setMsg('');setReview(null)}
+   try{apply(await api(path,{action:'start',retry,captcha,screen:screen.current}));setMsg('');setReview(null)}
    catch(error){setMsg(error.message)}
    finally{setBusy(false)}
  }
- async function answer(){if(busy||option===null||(officialAttempt&&!fullQuizWindow()))return;const shown=active.current;setBusy(true);await enqueue(async()=>{await flush(shown);apply(await api(path,{action:'answer',nonce:shown.nonce,index:shown.index,option}))});setBusy(false)}
- const now=Date.now()+clock.current;
+ async function answer(){if(busy||option===null||covered||!online)return;const shown=active.current;setBusy(true);await enqueue(async()=>{await flush(shown);apply(await sendAction({action:'answer',nonce:shown.nonce,index:shown.index,option}))});setBusy(false)}
+ const now=performance.now()+clock.current;
  if(loading||authLoading||!loaded)return <p role="status">Loading competition…</p>;
  if(e?.archived)return <Navigate to="/competitions?view=history" replace/>;
  if(!e)return <section className="page"><h1>Competition unavailable</h1><Msg>{dirError}</Msg><Link to="/competitions">Browse competitions</Link></section>;
- const retrySync=active.current?.nonce?<button onClick={sync}>Reconnect to attempt</button>:null;
- return <section className="page narrow"><p className="eyebrow">{e.mode==='practice'?'Practice arena':'Official competition'}</p><h1>{e.title}</h1><Msg>{msg}</Msg>{msg&&retrySync}
+ const retrySync=active.current?.nonce&&msg!=='Your quiz is still open. Continue with the current question.'?<button onClick={sync}>Reconnect to attempt</button>:null;
+ return <section className="page quiz-page">{!state&&<Link className="quiz-back" hidden={!!compat} to="/competitions">Back to competitions</Link>}<p className="eyebrow">{e.mode==='practice'?'Practice arena':'Official competition'}</p><h1>{e.title}</h1><Msg>{msg}</Msg>{msg&&retrySync}{!online&&<p role="status" className="notice">Connection lost. Your timer continues. Reconnecting automatically.</p>}
  {state?.status==='countdown'?<div className="panel countdown" aria-live="polite"><h2>Get ready</h2><strong>{Math.max(0,Math.ceil((state.begins-now)/1000))||'GO!'}</strong></div>:state?.status==='active'?<div className="panel stack quiz"><div className="actions spread"><strong>Question {state.index+1} of {e.count}</strong><span className="time">{Math.max(0,Math.ceil((state.expires-now)/1000))} sec</span></div>
  <progress value={state.index} max={e.count} aria-label="Quiz progress"/>
- {officialAttempt && state.warnings>acknowledged && <Warning number={state.warnings} kind={state.lastIncident} onReturn={()=>{warningPending.current=false;setAcknowledged(state.warnings)}}/>}
- {state.warnings>0&&<p className="notice">Warnings used · {state.warnings}/2</p>}
- {officialAttempt&&!fullWindow&&<div className="stack" role="status"><h2>Return to full screen</h2><p>Close split screen and use the whole display to continue. Your timer is running.</p><button className="btn" onClick={enterFullscreen}>Return to full screen</button></div>}
- <div ref={questionPanel} className={officialAttempt?'official-questions stack':'stack'} hidden={officialAttempt&&!fullWindow}>
- {officialAttempt&&<small className="quiz-watermark">{profile?.username} · {id.slice(-6)}</small>}
- <fieldset disabled={busy||now>=state.expires||(officialAttempt&&!fullWindow)}><legend>{state.question.text}</legend>{state.question.options.map((o,i)=><label className={'choice '+(i===option?'chosen':'')} key={i}><input type="radio" name="answer" checked={i===option} onChange={()=>setOption(i)}/><span>{o}</span></label>)}</fieldset>
- <button className="btn bottom" disabled={busy||option===null||now>=state.expires} onClick={answer}>{busy?'Saving…':state.index+1===e.count?'Submit Quiz':'Next'}</button></div></div>:
+ {warned && <Warning number={state.warnings} limit={policy.threshold} message={msg} kind={state.lastIncident} onReturn={async()=>{if(await guard.resume() && (!policy.fullscreen || screen.current!=='fullscreen' || fullscreenElement() || await enterFullscreen())){warningPending.current=false;acknowledge(state.warnings)}}}/>}
+ {state.warnings>0&&<p className="notice">Warnings used · {state.warnings}/{policy.threshold}</p>}
+ {reporting&&!warned&&!guard.interrupted&&<p role="status">Saving fair play check. Your timer continues.</p>}
+ {guard.interrupted&&!warned&&<div className="quiz-recovery stack" role="status"><h2>Resume your quiz</h2><p>Your question is covered. The timer is still running.</p><button autoFocus className="btn" onClick={guard.resume}>Resume quiz</button></div>}
+ <div ref={questionPanel} className={officialAttempt?'official-questions stack':'stack'} hidden={covered} data-protected={officialAttempt&&policy.clipboard} onCopy={clipboard} onCut={clipboard} onPaste={clipboard} onContextMenu={clipboard} onDragStart={clipboard} onKeyDown={clipboard}>
+ {officialAttempt&&policy.watermark&&<small className="quiz-watermark">Null Origin · {id.slice(-6)} · {state.nonce.slice(-6)}</small>}
+ <fieldset disabled={busy||now>=state.expires||covered}><legend tabIndex="-1">{state.question.text}</legend>{state.question.options.map((o,i)=><label className={'choice '+(i===option?'chosen':'')} key={i}><input type="radio" name="answer" checked={i===option} onChange={()=>setOption(i)}/><span>{o}</span></label>)}</fieldset>
+ <button className="btn bottom" disabled={busy||!online||covered||option===null||now>=state.expires} onClick={answer}>{busy?'Saving…':state.index+1===e.count?'Submit Quiz':'Next'}</button></div></div>:
  state?<div className="panel stack"><h2>{state.status==='completed'?'Quiz complete':state.status==='disqualified'?'Disqualified':'Attempt abandoned'}</h2>
- {state.status==='completed'?<><p className="score">{state.score} / {e.count}</p><p>Total time · {duration(state.elapsed)}</p><p>Your submission is saved.</p><button onClick={async()=>{try{const r=await api(path+'/review');setReview(r.questions);setMsg('')}catch(err){setMsg(err.message)}}}>View answer review</button>{review?.map((q,i)=><div className="review" key={i}><strong>{i+1}. {q.text}</strong><p>Your answer · {q.options[q.chosenIndex]||'Not answered'}</p><p>Correct answer · {q.options[q.correctIndex]}</p></div>)}</>:<p>{state.status==='disqualified'?'This competition is locked after repeated fair-play incidents.':'This attempt was not completed.'} This attempt is ineligible for rankings and certificates.</p>}
+ {state.status==='completed'?<><p className="score">{state.score} / {e.count}</p><p>Total time · {duration(state.elapsed)}</p><p>Your submission is saved.</p><button onClick={async()=>{try{const r=await api(path+'/review');setReview(r.questions);setMsg('')}catch(err){setMsg(err.message)}}}>View answer review</button>{review?.map((q,i)=><div className="review" key={i}><strong>{i+1}. {q.text}</strong><p>Your answer · {q.options[q.chosenIndex]||'Not answered'}</p><p>Correct answer · {q.options[q.correctIndex]}</p></div>)}</>:<p>{state.status==='disqualified'?'This competition is locked after repeated fair-play incidents.':'This attempt was not completed.'} This attempt is ineligible for rankings and certificates. {state.status==='disqualified'&&<a href="mailto:contact@nullorigin.live">Request a review</a>}</p>}
  {e.mode==='practice'?<button onClick={()=>start(true)} disabled={busy}>Practice again</button>:rankingPhase(e,directoryNow)==='final'?<Link className="btn" to={'/standings/'+id}>Final standings</Link>:<Link className="btn" to={'/leaderboard/'+id}>View live rankings</Link>}</div>:
  <div className="briefing panel stack"><h2>Before you start</h2>
  <div className="briefing-stats"><span><Layers aria-hidden="true"/>{e.count} questions</span><span><Timer aria-hidden="true"/>{e.seconds}s per question</span></div>
  <p>Choose an answer and tap Next. When time runs out, the quiz moves on.</p>
  {e.mode==='paid'&&<div className="stack"><p>{eligible===false?'Register for this paid event, then sign in with your registered email.':'For this paid event, sign in with your registered email.'}</p>{eligible!==true && e.registrationUrl && <a className="arena-text-link" href={e.registrationUrl} target="_blank" rel="noopener noreferrer">Open event registration</a>}</div>}
- {e.mode!=='practice' && <div className="fair-play"><ShieldAlert aria-hidden="true"/><p><strong>Fair play</strong>Use full screen and close split screen. Leaving full screen or the quiz tab, using the clipboard, or a detected screenshot shortcut earns a warning. A third incident ends your attempt.</p></div>}
+ {e.mode!=='practice'&&<div className="stack"><div className="fair-play"><ShieldAlert aria-hidden="true"/><p><strong>Fair play</strong>Work independently and keep questions private. Return within {policy.grace} seconds after an interruption. The timer keeps running. {policy.threshold} qualifying incidents end an attempt. Technical issues can be reviewed.</p></div>
+ <label className="choice"><input type="checkbox" checked={rules} onChange={ev=>setRules(ev.target.checked)}/>I agree to the competition rules.</label>
+ {policy.mode==='adaptive'&&<label className="choice"><input type="checkbox" checked={accessible} onChange={ev=>setAccessible(ev.target.checked)}/>Use normal mode for accessibility</label>}
+ <small role="status">{compat||(policy.mode==='strict'?'Full screen is required for this event.':policy.mode==='disabled'?'This quiz opens in normal mode.':'Full screen will be tried before verification. Normal mode is available.')}</small></div>}
  {directoryNow>=e.closes?<p>This quiz is over.</p>:
    directoryNow<e.opens?<p>Entry opens {date(e.opens)}.</p>:
    !profile?.fullName||!profile?.username||!profile?.phone?<Link className="btn" to={'/profile?required=1&next='+encodeURIComponent(path)}>Complete your profile</Link>:
    e.mode==='practice'?<button className="btn" onClick={()=>start()} disabled={busy}>Start Quiz</button>:
    e.mode==='paid'&&!eligible?<button className="btn" onClick={checkRegistration} disabled={busy}>Check registration</button>:
-   <QuizCheck challenge={challenge} onReady={()=>{ready();return enterFullscreen()}} onVerified={token=>start(false,token)}/>}
+   <QuizCheck challenge={challenge} disabled={!online||!rules} onReady={prepare} onVerified={token=>start(false,token)}/>}
  </div>}</section>
 }

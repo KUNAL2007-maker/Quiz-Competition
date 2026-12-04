@@ -83,6 +83,7 @@ export default function Shell() {
   if (pathname.toLowerCase().replace(/\/+$/,'') === '/admin' && !admin) {
     return loading ? <main role="status">Checking access.</main> : <Navigate to="/" replace/>;
   }
+  if (/^\/quiz\/[^/]+\/?$/i.test(pathname)) return <main id="origin-main" className="quiz-stage"><Outlet/></main>;
   async function logout() {
     try {
       await signOut(auth);

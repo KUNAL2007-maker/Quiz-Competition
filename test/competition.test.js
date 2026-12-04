@@ -8,7 +8,7 @@ const play=(event,user,body,now)=>playWithCheck(event,user,body,now,undefined,as
 import {dispatch} from '../server/handler.js';
 const t=Date.now()-13*60*60*1000;
 const qs=Array.from({length:20},(_,i)=>({text:'Question '+(i+1),options:['A','B'],correctIndex:0}));
-const e={...eventData({title:'Quiz',mode:'open',description:'',opens:t-10000,closes:t+300000,seconds:30,questions:qs}),id:'test'};
+const e={...eventData({title:'Quiz',security:{shuffleOptions:false,shuffleQuestions:false},mode:'open',description:'',opens:t-10000,closes:t+300000,seconds:30,questions:qs}),id:'test'};
 const u={uid:'u',email:'owner@example.org',verified:true};
 const profile={uid:'u',username:'Echo',fullName:'Participant',phone:'9123456780'};
 const attempt=()=>startAttempt(e,u,profile,t,'n1');
@@ -38,16 +38,16 @@ test('present all-timeout finisher earns zero, early departure is abandoned',()=
  assert.equal(a.status,'completed');assert.equal(a.score,0);assert.equal(a.elapsed,600000);
  const early=attempt();advance(early,e,t+600001);assert.equal(early.status,'abandoned');
 });
-test('warnings start with the first question, count once and the third incident disqualifies',()=>{
+test('warnings start with the first question, count once and the second qualifying incident disqualifies',()=>{
  const waiting={...attempt(),lastSeenIndex:-1};
  act(waiting,e,{action:'incident',kind:'hidden',incident:'early'},t+1);
  assert.deepEqual(waiting.violations,[]);
  const a=attempt();for(const n of ['a','a'])act(a,e,{action:'incident',kind:'navigation',incident:n},t+1000);
  assert.equal(a.status,'active');assert.equal(a.violations.length,1);
  act(a,e,{action:'incident',kind:'screenshot',incident:'b'},t+2000);
- assert.equal(a.status,'active');assert.equal(a.violations.length,2);
- act(a,e,{action:'incident',kind:'hidden',incident:'c'},t+3000);
- assert.equal(a.status,'disqualified');assert.equal(a.violations.length,3);
+ assert.equal(a.status,'active');assert.equal(a.violations.length,1);
+ act(a,e,{action:'incident',kind:'hidden',duration:3000,incident:'c'},t+3000);
+ assert.equal(a.status,'disqualified');assert.equal(a.violations.length,2);
  const p={...a,practice:true,status:'active',violations:[]};act(p,e,{action:'incident',kind:'copy',incident:'x'},t+1100);assert.equal(p.violations.length,0);
 });
 test('score dominates elapsed time and exact ties share rank',()=>{

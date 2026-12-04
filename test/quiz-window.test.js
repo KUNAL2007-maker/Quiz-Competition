@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {screenshotShortcut,fullQuizWindow} from '../src/quizSignals.js';
 
-test('official questions need native full screen and enough outer window space in both orientations',()=>{
+test('multi-window hint uses outer dimensions in both orientations',()=>{
   const root={},doc={documentElement:root},win={screen:{availWidth:1280,availHeight:800},outerWidth:1280,outerHeight:800};
   assert.equal(fullQuizWindow(doc,win),false);
   doc.fullscreenElement=root;

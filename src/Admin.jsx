@@ -1,3 +1,4 @@
+import {SecuritySettings,SecurityMonitor,readSecurity} from './SecuritySettings';
 import React, {useEffect, useRef, useState} from 'react';
 import {Link} from 'react-router-dom';
 import {useAccount} from './account';
@@ -57,7 +58,7 @@ function ManageCompetition({id, onSaved, onDeleted, onCopy}) {
       if(action==='restoreEmails')body.emails=fields.get('emails').split(/[\s,;]+/).filter(Boolean);
       if(action==='edit')Object.assign(body,{title:fields.get('title'),description:fields.get('description'),
         opens:new Date(fields.get('opens')).getTime(),closes:new Date(fields.get('closes')).getTime(),
-        seconds:Number(fields.get('seconds')),questions:readyQuestions(rows)});
+        security:readSecurity(fields),seconds:Number(fields.get('seconds')),questions:readyQuestions(rows)});
       const r=await api('/admin/events/'+id,body);
       if(r.deleted){onDeleted(id);return;}
       onSaved(r.event);setMessage(action==='stop'?'Entry stopped. Current participants can finish.':'Changes saved.');
@@ -68,6 +69,7 @@ function ManageCompetition({id, onSaved, onDeleted, onCopy}) {
   return <div className="stack">{message&&<p role="status">{message}</p>}{error&&<p role="alert" className="notice">{error}</p>}
     {!record?(error?<button type="button" onClick={()=>setReload(x=>x+1)}>Retry</button>:<p role="status">Loading questions…</p>):<>
       <h3>{record.event.title}</h3>
+      {!record.event.archived&&<SecurityMonitor id={id}/>}
       {record.registration && <section className="admin-form stack" aria-label="Paid registrations">
         <h3>Paid registrations ({record.registration.emails.length+record.registration.legacyCount})</h3>
         {record.registration.emails.length>0?<ul className="paid-roster">{record.registration.emails.map(email=><li key={email}>{email}</li>)}</ul>:!record.registration.legacyCount&&<p>No registrations yet.</p>}
@@ -95,6 +97,7 @@ function ManageCompetition({id, onSaved, onDeleted, onCopy}) {
             <ol type="A">{q.options.map((o,j)=><li key={j}>{o}{j===q.correctIndex&&<strong> · Correct answer</strong>}</li>)}</ol></details>):
             rows.map((q,i)=><Question key={q.key} number={i+1} question={q} update={patch=>setRows(v=>v.map(a=>a.key===q.key?{...a,...patch}:a))}
               remove={key=>setRows(v=>v.filter(a=>a.key!==key))}/>)}
+          {record.security&&<SecuritySettings initial={record.security}/>}
           {!locked&&<div className="actions"><button type="button" disabled={rows.length>=100} onClick={()=>setRows(v=>[...v,makeRow()])}>Add question</button><button className="btn">Save changes</button></div>}
         </fieldset>
       </form>
@@ -176,7 +179,7 @@ export default function Admin() {
       const closes = new Date(fields.get('closes')).getTime();
       if (!(opens < closes)) throw Error('Last entry must be later than the opening time.');
       const body = {title: fields.get('title'), description: fields.get('description'), opens, closes, mode,
-        seconds: Number(fields.get('seconds')), questions, ...(mode==='paid'?{registrationUrl:fields.get('registrationUrl')} : {}), emails: mode === 'paid' ? emails.split(/[\s,;]+/).filter(Boolean) : []};
+        security:readSecurity(fields), seconds: Number(fields.get('seconds')), questions, ...(mode==='paid'?{registrationUrl:fields.get('registrationUrl')} : {}), emails: mode === 'paid' ? emails.split(/[\s,;]+/).filter(Boolean) : []};
       const snapshot = JSON.stringify(body);
       if (submission.current?.snapshot !== snapshot) submission.current = {snapshot, requestId: crypto.randomUUID()};
       const {event} = await api('/admin/events', {...body, requestId: submission.current.requestId});
@@ -215,6 +218,7 @@ export default function Admin() {
         <small>Times use your current time zone ({Intl.DateTimeFormat().resolvedOptions().timeZone}).</small>
         <label>Seconds per question<input type="number" name="seconds" min="5" max="300" defaultValue="30" required/></label>
       </section>
+      <SecuritySettings/>
       <section className="panel stack"><h2>Questions</h2>
         <div className="actions" role="group" aria-label="Question entry method">
           <button type="button" aria-pressed={source === 'manual'} onClick={() => switchSource('manual')}>Manual entry</button>
