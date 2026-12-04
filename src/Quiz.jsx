@@ -1,5 +1,6 @@
+import {formatRupees} from '../shared/money.js';
 import React,{useEffect,useRef,useState} from 'react';
-import {Link,Navigate,useBlocker,useParams} from 'react-router-dom';
+import {Link,Navigate,useBlocker,useParams,useSearchParams} from 'react-router-dom';
 import {useAccount,Msg} from './account';
 import {rankingPhase} from '../shared/results.js';
 import {useEvents} from './events';
@@ -22,12 +23,19 @@ function Warning({number,limit,kind,message,onReturn}){
  </dialog>;
 }
 function sound(ctx,frequency){if(!ctx||ctx.state!=='running')return;const tone=ctx.createOscillator(),gain=ctx.createGain();tone.type='sine';tone.frequency.value=frequency;gain.gain.setValueAtTime(.055,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.17);tone.connect(gain);gain.connect(ctx.destination);tone.start();tone.stop(ctx.currentTime+.18)}
-export default function Quiz(){const {id}=useParams(),{user}=useAccount();return <Attempt key={id+':'+(user?.uid||'')} id={id}/>}
-function Attempt({id}){
- const {user,profile,loading:authLoading}=useAccount(),{events,now:directoryNow,error:dirError,loading}=useEvents(),e=events.find(x=>x.id===id);
+export default function Quiz(){
+ const {id}=useParams(),{user,admin}=useAccount(),[params]=useSearchParams();
+ const hostTest=params.get('hostTest')==='1';
+ if(hostTest&&!admin)return <Navigate to="/competitions" replace/>;
+ return <Attempt key={[id,user?.uid,hostTest].join(':')} id={id} hostTest={hostTest}/>;
+}
+function Attempt({id,hostTest}){
+ const {user,profile,loading:authLoading}=useAccount(),{events,now:directoryNow,error:dirError,loading}=useEvents();
+ const [testEvent,setTestEvent]=useState(null);
+ const e=hostTest?testEvent:events.find(x=>x.id===id);
  const [state,setState]=useState(null),[loaded,setLoaded]=useState(false),[option,setOption]=useState(null),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false),[tick,setTick]=useState(0),[review,setReview]=useState(null);
  const active=useRef(null),clock=useRef(0),chain=useRef(Promise.resolve()),mounted=useRef(true),nextSync=useRef(0),audio=useRef(null),beep=useRef(-1),inFlight=useRef(false);
- const path='/quiz/'+id;
+ const path=(hostTest?'/admin/test/':'/quiz/')+id;
  const [acknowledged,setAcknowledged]=useState(0),ackAttempt=useRef(null);
  const ackKey=nonce=>'quiz-warning-read:'+user.uid+':'+id+':'+nonce;
  function acknowledge(count){setAcknowledged(count);try{sessionStorage.setItem(ackKey(state.nonce),String(count))}catch{}}
@@ -97,7 +105,7 @@ function Attempt({id}){
    return enqueue(async()=>{const a=active.current;if(a?.nonce){await flush(a);apply(await sendAction({action:'sync',nonce:a.nonce}))}}).finally(()=>{inFlight.current=false});
  }
  useEffect(()=>{mounted.current=true;let alive=true;
-   if(user && !e?.archived){api(path).then(async r=>{if(!alive)return;setEligible(r.eligible);setChallenge(r.challenge);setPrePolicy(r.policy||defaultSecurity);if(r.attempt){signal('resumed');active.current=r.attempt;await sync()}}).catch(err=>alive&&setMsg(err.message)).finally(()=>alive&&setLoaded(true))}else setLoaded(true);
+   if(user && !e?.archived){api(path).then(async r=>{if(!alive)return;if(hostTest)setTestEvent(r.event);setEligible(r.eligible);setChallenge(r.challenge);setPrePolicy(r.policy||defaultSecurity);if(r.attempt){signal('resumed');active.current=r.attempt;await sync()}}).catch(err=>alive&&setMsg(err.message)).finally(()=>alive&&setLoaded(true))}else setLoaded(true);
    return()=>{mounted.current=false;alive=false;audio.current?.close().catch(()=>{})}},[id,user?.uid]);
  useEffect(()=>{if(!['active','countdown'].includes(state?.status))return;
   const timer=setInterval(()=>{const now=performance.now()+clock.current;setTick(n=>n+1);
@@ -164,17 +172,25 @@ function Attempt({id}){
    if(e.mode!=='practice'&&screen.current==='fullscreen'&&!fullscreenElement()){setMsg('Return to full screen and verify again.');return}
    if(!captcha)ready();
    setBusy(true);
-   try{apply(await api(path,{action:'start',retry,captcha,screen:screen.current}));setMsg('');setReview(null)}
+   try{apply(await api(path,{action:'start',retry,captcha,screen:screen.current,...(hostTest&&retry?{previous:state.nonce}:{})}));setMsg('');setReview(null)}
    catch(error){setMsg(error.message)}
    finally{setBusy(false)}
  }
+ async function startTest(retry=false){
+   if(busy||!online)return;
+   if(e.mode!=='practice'){
+     if(!retry&&!rules)return;
+     ready();if(!await enterFullscreen())return;
+   }
+   await start(retry);
+ }
  async function answer(){if(busy||option===null||covered||!online)return;const shown=active.current;setBusy(true);await enqueue(async()=>{await flush(shown);apply(await sendAction({action:'answer',nonce:shown.nonce,index:shown.index,option}))});setBusy(false)}
  const now=performance.now()+clock.current;
- if(loading||authLoading||!loaded)return <p role="status">Loading competition…</p>;
+ if((!hostTest&&loading)||authLoading||!loaded)return <p role="status">Loading competition…</p>;
  if(e?.archived)return <Navigate to="/competitions?view=history" replace/>;
- if(!e)return <section className="page"><h1>Competition unavailable</h1><Msg>{dirError}</Msg><Link to="/competitions">Browse competitions</Link></section>;
+ if(!e)return <section className="page"><h1>Competition unavailable</h1><Msg>{msg||dirError}</Msg><Link to="/competitions">Browse competitions</Link></section>;
  const retrySync=active.current?.nonce&&msg!=='Your quiz is still open. Continue with the current question.'?<button onClick={sync}>Reconnect to attempt</button>:null;
- return <section className="page quiz-page">{(!state||!['active','countdown'].includes(state.status))&&<Link className="quiz-back" to="/competitions">Back to competitions</Link>}<p className="eyebrow">{e.mode==='practice'?'Practice arena':'Official competition'}</p><h1>{e.title}</h1><Msg>{msg}</Msg>{msg&&retrySync}{!online&&<p role="status" className="notice">Connection lost. Your timer continues. Reconnecting automatically.</p>}
+ return <section className="page quiz-page">{(!state||!['active','countdown'].includes(state.status))&&<Link className="quiz-back" to={hostTest?"/admin":"/competitions"}>{hostTest?"Back to admin console":"Back to competitions"}</Link>}<p className="eyebrow">{hostTest?'Private admin test':e.mode==='practice'?'Practice arena':'Official competition'}</p><h1>{e.title}</h1><Msg>{msg}</Msg>{msg&&retrySync}{!online&&<p role="status" className="notice">Connection lost. Your timer continues. Reconnecting automatically.</p>}
  {state?.status==='countdown'?<div className="panel countdown" aria-live="polite"><h2>Get ready</h2><strong>{Math.max(0,Math.ceil((state.begins-now)/1000))||'GO!'}</strong></div>:state?.status==='active'?<div className="panel stack quiz"><div className="actions spread"><strong>Question {state.index+1} of {e.count}</strong><span className="time">{Math.max(0,Math.ceil((state.expires-now)/1000))} sec</span></div>
  <progress value={state.index} max={e.count} aria-label="Quiz progress"/>
  {warned && <Warning number={state.warnings} limit={policy.threshold} message={msg} kind={state.lastIncident} onReturn={async()=>{if(await guard.resume() && (!policy.fullscreen || screen.current!=='fullscreen' || fullscreenElement() || await enterFullscreen())){warningPending.current=false;acknowledge(state.warnings)}}}/>}
@@ -186,17 +202,18 @@ function Attempt({id}){
  <fieldset disabled={busy||now>=state.expires||covered}><legend tabIndex="-1">{state.question.text}</legend>{state.question.options.map((o,i)=><label className={'choice '+(i===option?'chosen':'')} key={i}><input type="radio" name="answer" checked={i===option} onChange={()=>setOption(i)}/><span>{o}</span></label>)}</fieldset>
  <button className="btn bottom" disabled={busy||!online||covered||option===null||now>=state.expires} onClick={answer}>{busy?'Saving…':state.index+1===e.count?'Submit Quiz':'Next'}</button></div></div>:
  state?<div className="panel stack"><h2>{state.status==='completed'?'Quiz complete':state.status==='disqualified'?'Disqualified':'Attempt abandoned'}</h2>
- {state.status==='completed'?<><p className="score">{state.score} / {e.count}</p><p>Total time · {duration(state.elapsed)}</p><p>Your submission is saved.</p><button onClick={async()=>{try{const r=await api(path+'/review');setReview(r.questions);setMsg('')}catch(err){setMsg(err.message)}}}>View answer review</button>{review?.map((q,i)=><div className="review" key={i}><strong>{i+1}. {q.text}</strong><p>Your answer · {q.options[q.chosenIndex]||'Not answered'}</p><p>Correct answer · {q.options[q.correctIndex]}</p></div>)}</>:<p>{state.status==='disqualified'?'This competition is locked after repeated fair-play incidents.':'This attempt was not completed.'} This attempt is ineligible for rankings and certificates. {state.status==='disqualified'&&<a href="mailto:contact@nullorigin.live">Request a review</a>}</p>}
- {e.mode==='practice'?<button onClick={()=>start(true)} disabled={busy}>Practice again</button>:rankingPhase(e,directoryNow)==='final'?<Link className="btn" to={'/standings/'+id}>Final standings</Link>:<Link className="btn" to={'/leaderboard/'+id}>View live rankings</Link>}</div>:
+ {state.status==='completed'?<><p className="score">{state.score} / {e.count}</p><p>Total time · {duration(state.elapsed)}</p><p>{hostTest?'Test run complete.':'Your submission is saved.'}</p><button onClick={async()=>{try{const r=hostTest?await api(path,{action:'review',nonce:state.nonce}):await api(path+'/review');setReview(r.questions);setMsg('')}catch(err){setMsg(err.message)}}}>View answer review</button>{review?.map((q,i)=><div className="review" key={i}><strong>{i+1}. {q.text}</strong><p>Your answer · {q.options[q.chosenIndex]||'Not answered'}</p><p>Correct answer · {q.options[q.correctIndex]}</p></div>)}</>:<p>{state.status==='disqualified'?'This competition is locked after repeated fair-play incidents.':'This attempt was not completed.'} This attempt is ineligible for rankings and certificates. {state.status==='disqualified'&&<a href="mailto:contact@nullorigin.live">Request a review</a>}</p>}
+ {hostTest?<button className="btn" onClick={()=>startTest(true)} disabled={busy||!online}>Run test again</button>:e.mode==='practice'?<button onClick={()=>start(true)} disabled={busy}>Practice again</button>:rankingPhase(e,directoryNow)==='final'?<Link className="btn" to={'/standings/'+id}>Final standings</Link>:<Link className="btn" to={'/leaderboard/'+id}>View live rankings</Link>}</div>:
  <div className="briefing panel stack"><h2>Before you start</h2>
  <div className="briefing-stats"><span><Layers aria-hidden="true"/>{e.count} questions</span><span><Timer aria-hidden="true"/>{e.seconds}s per question</span></div>
+ {e.mode==='paid'&&<p className="ticket-prize">Paid event{e.prizePool>0&&<strong>Prize pool {formatRupees(e.prizePool)}</strong>}</p>}
  <p>Choose an answer and tap Next. When time runs out, the quiz moves on.</p>
- {e.mode==='paid'&&<div className="stack"><p>{eligible===false?'Register for this paid event, then sign in with your registered email.':'For this paid event, sign in with your registered email.'}</p>{eligible!==true && e.registrationUrl && <a className="arena-text-link" href={e.registrationUrl} target="_blank" rel="noopener noreferrer">Open event registration</a>}</div>}
+ {!hostTest&&e.mode==='paid'&&<div className="stack"><p>{eligible===false?'Register for this paid event, then sign in with your registered email.':'For this paid event, sign in with your registered email.'}</p>{eligible!==true && e.registrationUrl && <a className="arena-text-link" href={e.registrationUrl} target="_blank" rel="noopener noreferrer">Open event registration</a>}</div>}
  {e.mode!=='practice'&&<div className="stack"><div className="fair-play"><ShieldAlert aria-hidden="true"/><p><strong>Fair play</strong>Work independently and keep questions private. Return within {policy.grace} seconds after an interruption. The timer keeps running. {policy.threshold} qualifying incidents end an attempt. Technical issues can be reviewed.</p></div>
  <label className="choice"><input type="checkbox" checked={rules} onChange={ev=>setRules(ev.target.checked)}/>I agree to the competition rules.</label>
  {policy.mode==='adaptive'&&<label className="choice"><input type="checkbox" checked={accessible} onChange={ev=>setAccessible(ev.target.checked)}/>Use normal mode for accessibility</label>}
  <small role="status">{compat||(policy.mode==='strict'?'Full screen is required for this event.':policy.mode==='disabled'?'This quiz opens in normal mode.':'Full screen will be tried before verification. Normal mode is available.')}</small></div>}
- {directoryNow>=e.closes?<p>This quiz is over.</p>:
+ {hostTest?<button className="btn" disabled={busy||!online||(e.mode!=='practice'&&!rules)} onClick={()=>startTest()}>Start test quiz</button>:directoryNow>=e.closes?<p>This quiz is over.</p>:
    directoryNow<e.opens?<p>Entry opens {date(e.opens)}.</p>:
    !profile?.fullName||!profile?.username||!profile?.phone?<Link className="btn" to={'/profile?required=1&next='+encodeURIComponent(path)}>Complete your profile</Link>:
    e.mode==='practice'?<button className="btn" onClick={()=>start()} disabled={busy}>Start Quiz</button>:

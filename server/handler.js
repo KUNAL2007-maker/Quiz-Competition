@@ -4,6 +4,7 @@ import {emailKey,digest,requireThat,profileData,eventData,Fault,canEnterPaid} fr
 import {deck,play,publish,board,standings,certificates,verify,stage,attemptId} from './competition.js';
 import {archiveDirectory,archiveSummary,archivedEvent,archivedBoard,verifyHistorical} from './archive.js';
 import {manage} from './manage.js';
+import {adminTest} from './adminTest.js';
 import {mailRoute} from './mail.js';
 import {quizChallenge} from './quizCheck.js';
 import {rankingPhase,resultsReleaseAt} from '../shared/results.js';
@@ -41,6 +42,10 @@ export async function dispatch(method,path,b,user,ip){
   if(key==='mail'&&post&&['link','confirm'].includes(id)){await mailRoute(id,b,user,ip);return {ok:true}}
   if(key==='admin'){
     requireThat(user.admin===true,403,'Access unavailable.');
+    if(id==='test'&&op){
+      requireThat(get||post,405,'Method not allowed.');
+      return adminTest(op,user,get?null:b);
+    }
     requireThat(id==='events',404,'Page not found.');
     requireThat(post || (get && op),405,'Method not allowed.');
     if(!op)return {event:await publish(eventData(b),b.requestId)};

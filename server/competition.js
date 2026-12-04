@@ -30,6 +30,14 @@ export async function publish(event,requestId){
   return summary;
 }
 export const attemptId=(eventId,uid)=>digest('attempt',eventId,uid);
+export function configureScreen(a,screen){
+  a.screen=['fullscreen','fallback','accessible','disabled'].includes(screen)?screen:'unknown';
+  requireThat(a.practice||a.policy.mode!=='strict'||a.screen==='fullscreen',409,'This competition requires full screen.');
+}
+export function beginCountdown(a,delay){
+  a.started+=delay;a.opened+=delay;a.deadline+=delay;
+  a.lastSeenIndex=-1;
+}
 export async function play(e,u,b,now=Date.now(),admit=changes=>db.write(changes),checkStart=verifyQuizStart){
   const id=attemptId(e.id,u.uid),path='attempts/'+id;
   if(b.action==='start'){
@@ -40,13 +48,9 @@ export async function play(e,u,b,now=Date.now(),admit=changes=>db.write(changes)
     }
     const profile=(await db.get('profiles/'+digest(u.uid)))?.data;
     const a=startAttempt(e,u,profile,now,randomUUID());
-    a.screen=['fullscreen','fallback','accessible','disabled'].includes(b.screen)?b.screen:'unknown';
-    requireThat(a.practice||a.policy.mode!=='strict'||a.screen==='fullscreen',409,'This competition requires full screen.');
+    configureScreen(a,b.screen);
     const verifiedAt=a.practice?now:await checkStart(e,u,b.captcha);
-    const delay=3000+Math.max(0,verifiedAt-now);
-    a.started+=delay;a.opened+=delay;a.deadline+=delay;
-    // Starting returns the countdown. The first sync delivers question zero.
-    a.lastSeenIndex=-1;
+    beginCountdown(a,3000+Math.max(0,verifiedAt-now));
     const writes=[{path,data:a,version:existing?.version}];
     if(!existing&&!a.practice)writes.push({path:'entries/'+digest(e.id,emailKey(u.email)),data:{uid:u.uid}});
     try{await admit(writes)}catch(error){

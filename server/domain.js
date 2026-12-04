@@ -25,6 +25,11 @@ export function profileData(body,uid){
   requireThat(/^[6-9]\d{9}$/.test(phone) && !/^(\d)\1{9}$/.test(phone) && !['9876543210','6789012345'].includes(phone),400,'Enter a valid 10-digit Indian mobile number.');
   return {uid,fullName,username,phone};
 }
+export function optionalPrize(value){
+  if(value==null||value==='')return {};
+  requireThat((typeof value==='string'||typeof value==='number')&&/^\d{1,9}(?:\.\d{1,2})?$/.test(String(value))&&Number(value)>0,400,'Enter a positive prize pool in rupees, or leave it blank.');
+  return {prizePool:Number(value)};
+}
 export function registrationLink(value) {
   if(value==null || value==='')return '';
   let url;
@@ -57,10 +62,10 @@ export function eventData(b){
   });
   requireThat(Buffer.byteLength(JSON.stringify(questions))<450000,400,'Question file is too large.');
   const paid=b.mode==='paid';
-  return {...(b.security?{security:settings(b.security)}:{}),title,description,mode:b.mode,opens,closes,seconds,questions,allowed:[],...(paid?{registeredEmails:registrationEmails(b.emails||[]),registrationUrl:registrationLink(b.registrationUrl)}:{})};
+  return {...(b.adminOpen===true?{adminOpen:true}:{}),...(b.security?{security:settings(b.security)}:{}),title,description,mode:b.mode,opens,closes,seconds,questions,allowed:[],...(paid?{...optionalPrize(b.prizePool),registeredEmails:registrationEmails(b.emails||[]),registrationUrl:registrationLink(b.registrationUrl)}:{})};
 }
 export function publicEvent(e){
-  return {id:e.id,title:e.title,description:e.description,mode:e.mode,opens:e.opens,closes:e.closes,seconds:e.seconds,count:e.questions.length,...(e.mode==='paid'&&e.registrationUrl?{registrationUrl:e.registrationUrl}:{})};
+  return {id:e.id,title:e.title,description:e.description,mode:e.mode,opens:e.opens,closes:e.closes,seconds:e.seconds,count:e.questions.length,...(e.mode==='paid'&&e.prizePool>0?{prizePool:e.prizePool}:{}),...(e.mode==='paid'&&e.registrationUrl?{registrationUrl:e.registrationUrl}:{})};
 }
 export function startAttempt(event,user,profile,now,nonce){
   requireThat(user.verified,403,'Verify your email before starting.');
@@ -68,6 +73,9 @@ export function startAttempt(event,user,profile,now,nonce){
   requireThat(!event.stoppedAt&&!event.deleted,409,'This quiz is over.');
   requireThat(now>=event.opens&&now<event.closes,409,now<event.opens?'Entry has not opened yet.':'This quiz is over.');
   requireThat(canEnterPaid(event,user),403,'Register for this paid event and sign in with your registered email to enter.');
+  return createAttempt(event,user,profile,now,nonce);
+}
+export function createAttempt(event,user,profile,now,nonce){
   const policy=settings(event.security);
   return {policy,assignment:assignment(event,policy),uid:user.uid,eventId:event.id,username:profile.username,fullName:profile.fullName,status:'active',practice:event.mode==='practice',index:0,opened:now,started:now,deadline:now+event.questions.length*event.seconds*1000,answers:[],elapsed:0,score:0,violations:[],nonce,lastSeenIndex:0};
 }

@@ -3,6 +3,7 @@ import {Link,Navigate,useLocation,useNavigate,useParams,useSearchParams} from 'r
 import {api,date,duration} from './client';
 import {useAccount,Msg} from './account';
 import {ArrowRight, ChevronDown, CalendarDays, Clock3, Flag, Layers, Medal, Timer, Trophy} from 'lucide-react';
+import {formatRupees} from '../shared/money.js';
 import ArenaHeader from './ArenaHeader';
 import {directoryEvents,eventPhase,visibleRankings,nextBoundary} from './eventVisibility.js';
 import {rankingPhase,resultsReleaseAt} from '../shared/results.js';
@@ -46,8 +47,8 @@ function EventCard({event, status, now}) {
   const live = status === 'open';
   const provisional = rankingPhase(event,now)==='provisional';
   return <article className={'arena-ticket ' + (live ? 'ticket-live' : '')}>
-    <div className="ticket-meta"><span className={'event-phase phase-' + status}>{statusLabel[status]}</span>{status !== 'closed' && <span>{entryLabel[event.mode]}</span>}</div>
-    <h2>{event.title}</h2>{event.description && <p>{event.description}</p>}
+    <div className="ticket-meta"><span className={'event-phase phase-' + status}>{statusLabel[status]}</span>{(event.mode==='paid'||status !== 'closed') && <span className={event.mode==='paid'?'ticket-paid':undefined}>{entryLabel[event.mode]}</span>}</div>
+    <h2>{event.title}</h2>{event.mode==='paid'&&event.prizePool>0&&<div className="ticket-prize"><Trophy aria-hidden="true"/><span>Prize pool <strong>{formatRupees(event.prizePool)}</strong></span></div>}{event.description && <p>{event.description}</p>}
     <div className="ticket-specs"><span><Layers/>{event.count} questions</span><span><Timer/>{event.seconds}s each</span></div>
     <dl className="ticket-dates"><div><dt>Opens</dt><dd>{date(event.opens)}</dd></div><div><dt>Entry closes</dt><dd>{date(event.closes)}</dd></div></dl>
     <div className="ticket-actions">{status !== 'closed' && <Link className="btn" to={'/quiz/'+event.id}>{live?'Enter quiz':'View details'} <ArrowRight/></Link>}

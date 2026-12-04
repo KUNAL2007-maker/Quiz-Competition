@@ -1,7 +1,7 @@
 import {settings} from './integrity.js';
 import {securityReview} from './securityReview.js';
 import {db} from './cloud.js';
-import {requireThat,publicEvent,eventData,idOK,registrationEmails,registrationLink,digest} from './domain.js';
+import {requireThat,publicEvent,eventData,idOK,registrationEmails,registrationLink,optionalPrize,digest} from './domain.js';
 import {stage} from './competition.js';
 
 export async function manage(id,body=null,host) {
@@ -9,11 +9,18 @@ export async function manage(id,body=null,host) {
   const [deck,summary]=await Promise.all([db.get('decks/'+id), db.get('events/'+id)]);
   requireThat(deck && summary && !deck.data.deleted,404,'Competition unavailable.');
   const current=deck.data, revision=current.revision||0;
+  if(body?.action==='adminOpen'){
+    requireThat(body.revision===revision,409,'Reload the competition to save this change.');
+    requireThat(typeof body.enabled==='boolean',400,'Choose a testing setting.');
+    const updated={...current,adminOpen:body.enabled,adminTestVersion:(current.adminTestVersion||0)+1,revision:revision+1};
+    await db.write([{path:'decks/'+id,data:updated,version:deck.version}]);
+    return {event:publicEvent(updated),adminOpen:updated.adminOpen,revision:updated.revision};
+  }
   if(['monitor','review'].includes(body?.action))return securityReview(current,body,host);
   const started=current.started || !!(await db.query('attempts',[['eventId','EQUAL',id]],[],1,['eventId'])).length;
   if(!body){
     const registration=current.mode==='paid'?{emails:[...(current.registeredEmails||[])].sort(),legacyCount:current.allowed?.length||0}:undefined;
-    return {event:publicEvent(current),questions:current.questions,security:settings(current.security),registration,revision,locked:started,stopped:!!current.stoppedAt};
+    return {event:publicEvent(current),adminOpen:current.adminOpen===true,questions:current.questions,security:settings(current.security),registration,revision,locked:started,stopped:!!current.stoppedAt};
   }
   requireThat(body.revision===revision,409,'Another change was saved. Reload this competition.');
   const now=Date.now();
@@ -35,6 +42,10 @@ export async function manage(id,body=null,host) {
     updated.registeredEmails=[...known];
     updated.allowed=[...legacy];
     requireThat(known.size+legacy.size<=2000,400,'Up to 2,000 registrations are supported per event.');
+    if(!restore&&body.prizePool!==undefined){
+      const prize=optionalPrize(body.prizePool);
+      delete updated.prizePool;Object.assign(updated,prize);
+    }
     if(!restore&&body.registrationUrl!==undefined)updated.registrationUrl=registrationLink(body.registrationUrl);
   }else if(body.action==='stop'){
     requireThat(!current.stoppedAt&&current.closes>now,409,'Entry is already closed.');

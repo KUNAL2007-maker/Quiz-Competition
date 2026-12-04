@@ -54,12 +54,17 @@ function ManageCompetition({id, onSaved, onDeleted, onCopy}) {
     if(busy)return;setBusy(true);setError('');setMessage('');
     try{
       const body={action,revision:record.revision};
-      if(action==='registration')Object.assign(body,{emails:fields.get('emails').split(/[\s,;]+/).filter(Boolean),registrationUrl:fields.get('registrationUrl')});
+      if(action==='adminOpen')body.enabled=fields;
+      if(action==='registration')Object.assign(body,{emails:fields.get('emails').split(/[\s,;]+/).filter(Boolean),prizePool:fields.get('prizePool'),registrationUrl:fields.get('registrationUrl')});
       if(action==='restoreEmails')body.emails=fields.get('emails').split(/[\s,;]+/).filter(Boolean);
       if(action==='edit')Object.assign(body,{title:fields.get('title'),description:fields.get('description'),
         opens:new Date(fields.get('opens')).getTime(),closes:new Date(fields.get('closes')).getTime(),
         security:readSecurity(fields),seconds:Number(fields.get('seconds')),questions:readyQuestions(rows)});
       const r=await api('/admin/events/'+id,body);
+      if(action==='adminOpen'){
+        setRecord(old=>({...old,adminOpen:r.adminOpen,revision:r.revision}));
+        setMessage(r.adminOpen?'Admin testing enabled.':'Admin testing disabled.');return;
+      }
       if(r.deleted){onDeleted(id);return;}
       onSaved(r.event);setMessage(action==='stop'?'Entry stopped. Current participants can finish.':'Changes saved.');
       setReload(x=>x+1);
@@ -69,6 +74,11 @@ function ManageCompetition({id, onSaved, onDeleted, onCopy}) {
   return <div className="stack">{message&&<p role="status">{message}</p>}{error&&<p role="alert" className="notice">{error}</p>}
     {!record?(error?<button type="button" onClick={()=>setReload(x=>x+1)}>Retry</button>:<p role="status">Loading questions…</p>):<>
       <h3>{record.event.title}</h3>
+      {!record.event.archived&&<section className="admin-form stack">
+        <label className="choice"><input type="checkbox" disabled={busy} checked={!!record.adminOpen} onChange={e=>save('adminOpen',e.target.checked)}/>Admin Open</label>
+        <small>Run private tests before, during, or after this competition.</small>
+        {record.adminOpen&&<Link className="btn" to={'/quiz/'+id+'?hostTest=1'}>Open test quiz</Link>}
+      </section>}
       {!record.event.archived&&<SecurityMonitor id={id}/>}
       {record.registration && <section className="admin-form stack" aria-label="Paid registrations">
         <h3>Paid registrations ({record.registration.emails.length+record.registration.legacyCount})</h3>
@@ -105,6 +115,7 @@ function ManageCompetition({id, onSaved, onDeleted, onCopy}) {
       {record.event.mode==='paid'&&!record.stopped&&Date.now()<record.event.closes &&
         <form className="admin-form stack" onSubmit={e=>{e.preventDefault();save('registration',new FormData(e.currentTarget))}}>
           <h3>Paid registration</h3>
+          <label>Prize pool in ₹ (optional)<input type="number" min="0.01" max="999999999.99" step="0.01" name="prizePool" defaultValue={record.event.prizePool??''} placeholder="e.g. 5000"/></label>
           <label>Registration link<input type="url" name="registrationUrl" defaultValue={record.event.registrationUrl||''} placeholder="https://" /></label>
           <label>Add registered emails<textarea name="emails" rows={3} placeholder="One email per line"/></label>
           <button className="btn" disabled={busy}>Save registration changes</button>
@@ -179,7 +190,7 @@ export default function Admin() {
       const closes = new Date(fields.get('closes')).getTime();
       if (!(opens < closes)) throw Error('Last entry must be later than the opening time.');
       const body = {title: fields.get('title'), description: fields.get('description'), opens, closes, mode,
-        security:readSecurity(fields), seconds: Number(fields.get('seconds')), questions, ...(mode==='paid'?{registrationUrl:fields.get('registrationUrl')} : {}), emails: mode === 'paid' ? emails.split(/[\s,;]+/).filter(Boolean) : []};
+        adminOpen:fields.has('adminOpen'), security:readSecurity(fields), seconds: Number(fields.get('seconds')), questions, ...(mode==='paid'?{prizePool:fields.get('prizePool'),registrationUrl:fields.get('registrationUrl')} : {}), emails: mode === 'paid' ? emails.split(/[\s,;]+/).filter(Boolean) : []};
       const snapshot = JSON.stringify(body);
       if (submission.current?.snapshot !== snapshot) submission.current = {snapshot, requestId: crypto.randomUUID()};
       const {event} = await api('/admin/events', {...body, requestId: submission.current.requestId});
@@ -211,13 +222,14 @@ export default function Admin() {
         <label>Entry type<select value={mode} onChange={e => setMode(e.target.value)}>
           <option value="open">Open competition</option><option value="paid">Paid · invitation list</option><option value="practice">Practice · unlimited retakes</option>
         </select></label>
-        {mode === 'paid' && <><label>Registration link<input name="registrationUrl" type="url" placeholder="https://" required/></label><label>Paid entry list (CSV or TXT)<input type="file" accept=".csv,.txt" onChange={e => readFile(e.currentTarget, 'emails')}/></label>
+        {mode === 'paid' && <><label>Prize pool in ₹ (optional)<input type="number" min="0.01" max="999999999.99" step="0.01" name="prizePool" placeholder="e.g. 5000"/></label><label>Registration link<input name="registrationUrl" type="url" placeholder="https://" required/></label><label>Paid entry list (CSV or TXT)<input type="file" accept=".csv,.txt" onChange={e => readFile(e.currentTarget, 'emails')}/></label>
           <label>Allowed emails<textarea value={emails} rows="4" onChange={e => setEmails(e.target.value)} placeholder="One per line, or comma-separated"/></label></>}
         <div className="form-split"><label>Entry opens<input type="datetime-local" name="opens" required/></label>
           <label>Last entry<input type="datetime-local" name="closes" required/></label></div>
         <small>Times use your current time zone ({Intl.DateTimeFormat().resolvedOptions().timeZone}).</small>
         <label>Seconds per question<input type="number" name="seconds" min="5" max="300" defaultValue="30" required/></label>
       </section>
+      <label className="choice"><input type="checkbox" name="adminOpen"/>Admin Open · Allow private host test runs</label>
       <SecuritySettings/>
       <section className="panel stack"><h2>Questions</h2>
         <div className="actions" role="group" aria-label="Question entry method">

@@ -1,3 +1,4 @@
+import {formatRupees} from '../shared/money.js';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ShieldAlert, Trophy, UserCheck } from 'lucide-react';
@@ -35,7 +36,7 @@ export default function Home() {
       {error ? <div className="origin-empty" role="status"><h3>Competition directory unavailable</h3><p>Open the directory to try again.</p><Link to="/competitions">Open competitions <ArrowRight size={14} /></Link></div> :
         loading && !events.length ? <div className="origin-empty" role="status">Loading competitions…</div> :
         live.length ? <div className="origin-events">{live.map(event => <Link className="origin-event" key={event.id} to={'/quiz/' + event.id}>
-          <ShieldAlert size={19} /><div><h3>{event.title}</h3><span>Competition details</span></div><ArrowRight size={16} /></Link>)}</div> :
+          <ShieldAlert size={19} /><div><h3>{event.title}</h3><span>{event.mode==='paid'?['Paid event',event.prizePool>0&&('Prize pool '+formatRupees(event.prizePool))].filter(Boolean).join(' · '):'Competition details'}</span></div><ArrowRight size={16} /></Link>)}</div> :
         <div className="origin-empty"><ShieldAlert aria-hidden="true" size={28} /><h3>No live competition</h3>
           <p>The next competition will appear here when entry opens.</p><Link to="/competitions">Explore Competitions <ArrowRight size={14} /></Link></div>}
     </section>
