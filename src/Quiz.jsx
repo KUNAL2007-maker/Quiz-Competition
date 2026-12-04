@@ -42,7 +42,7 @@ function Attempt({id,hostTest}){
  const [reporting,setReporting]=useState(false);
  const warningPending=useRef(false);
  const ownsFullscreen=useRef(false),questionPanel=useRef(null),screen=useRef('unknown'),signalQueue=useRef([]);
- const [prePolicy,setPrePolicy]=useState(defaultSecurity),[rules,setRules]=useState(false),[accessible,setAccessible]=useState(false),[compat,setCompat]=useState(''),[online,setOnline]=useState(navigator.onLine);
+ const [prePolicy,setPrePolicy]=useState(defaultSecurity),[rules,setRules]=useState(false),[compat,setCompat]=useState(''),[online,setOnline]=useState(navigator.onLine);
  const policy=state?.policy||prePolicy;
  function signal(kind,duration=0){
    if(!policy.logging||signalQueue.current.length>=12||signalQueue.current.some(s=>s.kind===kind&&Date.now()-s.when<1000))return;
@@ -69,7 +69,7 @@ function Attempt({id,hostTest}){
  useEffect(()=>leaveFullscreen,[]);
  useEffect(()=>{if(state && !['countdown','active'].includes(state.status))leaveFullscreen()},[state?.status]);
  async function enterFullscreen(){
-   if(policy.mode==='disabled'||(accessible&&policy.mode==='adaptive')){screen.current=accessible?'accessible':'disabled';setCompat('Normal quiz mode is ready.');return true}
+   if(policy.mode==='disabled'){screen.current='disabled';return true}
    try{
      const root=document.documentElement,request=root.requestFullscreen||root.webkitRequestFullscreen;
      if(fullscreenElement()!==root){
@@ -79,10 +79,10 @@ function Attempt({id,hostTest}){
        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
      }
      if(fullscreenElement()!==root)throw Error();
-     screen.current='fullscreen';setCompat('Full screen is ready.');setMsg('');return true;
+     screen.current='fullscreen';setCompat('');setMsg('');return true;
    }catch{
      if(policy.mode==='strict'){setMsg('This event requires full screen. Allow full screen or try a supported browser.');return false}
-     screen.current='fallback';setCompat('Full screen is unavailable. You can continue in normal quiz mode.');return true
+     screen.current='fallback';setCompat('Your browser will continue the quiz in this window.');return true
    }
  }
  const apply=r=>{if(!mounted.current)return;
@@ -211,8 +211,7 @@ function Attempt({id,hostTest}){
  {!hostTest&&e.mode==='paid'&&<div className="stack"><p>{eligible===false?'Register for this paid event, then sign in with your registered email.':'For this paid event, sign in with your registered email.'}</p>{eligible!==true && e.registrationUrl && <a className="arena-text-link" href={e.registrationUrl} target="_blank" rel="noopener noreferrer">Open event registration</a>}</div>}
  {e.mode!=='practice'&&<div className="stack"><div className="fair-play"><ShieldAlert aria-hidden="true"/><p><strong>Fair play</strong>Work independently and keep questions private. Return within {policy.grace} seconds after an interruption. The timer keeps running. {policy.threshold} qualifying incidents end an attempt. Technical issues can be reviewed.</p></div>
  <label className="choice"><input type="checkbox" checked={rules} onChange={ev=>setRules(ev.target.checked)}/>I agree to the competition rules.</label>
- {policy.mode==='adaptive'&&<label className="choice"><input type="checkbox" checked={accessible} onChange={ev=>setAccessible(ev.target.checked)}/>Use normal mode for accessibility</label>}
- <small role="status">{compat||(policy.mode==='strict'?'Full screen is required for this event.':policy.mode==='disabled'?'This quiz opens in normal mode.':'Full screen will be tried before verification. Normal mode is available.')}</small></div>}
+ {(compat||policy.mode==='strict')&&<small role="status">{compat||'Full screen is required for this event.'}</small>}</div>}
  {hostTest?<button className="btn" disabled={busy||!online||(e.mode!=='practice'&&!rules)} onClick={()=>startTest()}>Start test quiz</button>:directoryNow>=e.closes?<p>This quiz is over.</p>:
    directoryNow<e.opens?<p>Entry opens {date(e.opens)}.</p>:
    !profile?.fullName||!profile?.username||!profile?.phone?<Link className="btn" to={'/profile?required=1&next='+encodeURIComponent(path)}>Complete your profile</Link>:
