@@ -23,6 +23,7 @@ function setup(t){
     for(const c of changes)if(docs.get(c.path)?.version!==c.version)throw new Fault(409,'Concurrent change.');
     for(const c of changes){
       if(c.remove)docs.delete(c.path);
+      else if(c.timestampField)put(c.path,{...c.data,[c.timestampField]:new Date(now).toISOString()});
       else put(c.path,c.path.startsWith('attempts/')&&c.data.status==='completed'?{...c.data,publishedAt:new Date(now).toISOString()}:c.data);
     }
   });
@@ -126,3 +127,34 @@ test('overturning a disqualification uses a fresh board even if an older final c
   const rows=(await f.api('GET','board/event/final')).rows;
   assert.equal(rows.length,1);assert.equal(rows[0].score,1);
 });
+
+for(const manualStop of [false,true]){
+  for(const offset of [-1,0,1]){
+    test('certificate list and both QR types after deletion '+offset+' ms from '+(manualStop?'manual':'scheduled')+' release',async t=>{
+      const f=setup(t),start=await f.enter({action:'start'});
+      f.setTime(f.now()+4000);
+      await f.enter({action:'answer',nonce:start.nonce,index:0,option:0});
+      await f.enter({action:'answer',nonce:start.nonce,index:1,option:1});
+      if(manualStop)await f.api('POST','admin/events/event',{action:'stop',revision:0},host);
+      const release=resultsReleaseAt(f.docs.get('decks/event').data);
+      f.setTime(release+offset);
+      await f.api('POST','admin/events/event',{action:'delete',revision:manualStop?1:0},host);
+      assert.equal(f.docs.has('events/event'),false);
+      const saved=f.docs.get('decks/event');
+      assert.equal(Date.parse(saved.data.deletedAt),release+offset);
+      f.setTime(release+7*86400000);
+      const id=attemptId('event',student.uid);
+      for(const legacy of [false,true]){
+        if(legacy){delete saved.data.deletedAt;saved.version=new Date(release+offset).toISOString()}
+        const list=await f.api('GET','certificates');
+        assert.equal(list.partial,false);
+        assert.deepEqual(list.certificates.map(a=>a.id),offset<0?[]:[id+'-P',id+'-E']);
+        for(const suffix of ['P','E']){
+          const qr=f.api('GET','verify/'+id+'-'+suffix);
+          if(offset<0)await assert.rejects(qr,{status:404});
+          else {const award=await qr;assert.equal(award.valid,true);assert.equal(award.rank,suffix==='E'?1:undefined)}
+        }
+      }
+    });
+  }
+}

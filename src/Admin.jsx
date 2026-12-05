@@ -135,7 +135,7 @@ function ManageCompetition({id, onSaved, onDeleted, onCopy}) {
       <button type="button" disabled={busy} onClick={()=>onCopy(rows)}>Copy questions to new competition</button>
       {!record.event.archived&&<div className="actions">{!confirm?<>{record.event.closes>Date.now()&&<button disabled={busy} onClick={()=>setConfirm('stop')}>Stop entry</button>}
         <button disabled={busy} onClick={()=>setConfirm('delete')}>Delete competition</button></>:<>
-        <p>{confirm==='stop'?'Close entry now? Students already taking the quiz can finish.':'Remove this competition from the directory? Earned certificates are retained.'}</p>
+        <p>{confirm==='stop'?'Close entry now? Students already taking the quiz can finish.':record.event.mode==='practice'?'Remove this practice quiz from the directory?':'Delete this competition? Deleting it before the 12-hour certificate release cancels all awards. Deleting it at or after release preserves eligible certificates and their verification links.'}</p>
         <button disabled={busy} onClick={()=>save(confirm)}>{confirm==='stop'?'Confirm stop':'Confirm deletion'}</button>
         <button disabled={busy} onClick={()=>setConfirm('')}>Cancel</button></>}</div>}
     </>}</div>;

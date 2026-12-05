@@ -5,9 +5,11 @@ import {rankingPhase,resultsReleaseAt} from '../shared/results.js';
 import {requireThat,Fault,digest,emailKey,idOK,publicEvent,startAttempt,act,view,ranked,officialScore} from './domain.js';
 export async function deck(id){
   requireThat(idOK(id),400,'Invalid competition.');
-  const e=(await db.get('decks/'+id))?.data;
-  requireThat(e,404,'Competition not found.');
-  return e;
+  const record=await db.get('decks/'+id);
+  requireThat(record,404,'Competition not found.');
+  // Older deleted decks were retained with their Firestore deletion-write time.
+  if(record.data.deleted && !record.data.deletedAt)return {...record.data,deletedAt:record.version};
+  return record.data;
 }
 export async function publish(event,requestId){
   if(requestId!==undefined)requireThat(typeof requestId==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestId),400,'Invalid publication request.');
@@ -154,13 +156,18 @@ export async function place(a,e){
   if(!own)return null;
   return 1+Object.values(s.records).filter(v=>v.score>own.score||(v.score===own.score&&v.elapsed<own.elapsed)).length;
 }
+function awardsReleased(e,asOf){
+  const release=resultsReleaseAt(e);
+  return e.mode!=='practice' && asOf>=release && (!e.deleted || Date.parse(e.deletedAt)>=release);
+}
 export async function certificateList(u){
+  const asOf=Date.now();
   const attempts=await db.query('attempts',[['uid','EQUAL',u.uid],['status','EQUAL','completed']],[],1000,['uid','eventId','practice','fullName','username','score','elapsed','finished','answers','assignment']);
   const out=[];let partial=false;
   for(const a of attempts.filter(x=>!x.practice)){
     try{
       const e=await deck(a.eventId);
-      if(rankingPhase(e,Date.now())!=='final')continue;
+      if(!awardsReleased(e,asOf))continue;
       const award={fullName:a.fullName,username:a.username,eventTitle:e.title,issuedAt:resultsReleaseAt(e),score:officialScore(a,e)};
       out.push({...award,id:a._id+'-P',type:'participation'});
       const rank=await place(a,e);
@@ -172,11 +179,12 @@ export async function certificateList(u){
 }
 export async function certificates(u){return (await certificateList(u)).certificates}
 export async function verify(id){
+  const asOf=Date.now();
   requireThat(/^[a-f0-9]{64}-(P|E)$/.test(id),404,'Certificate not found.');
   const a=(await db.get('attempts/'+id.slice(0,-2)))?.data;
   requireThat(a?.status==='completed'&&!a.practice,404,'Certificate not found.');
   const e=await deck(a.eventId);
-  requireThat(rankingPhase(e,Date.now())==='final',404,'Certificate not found.');
+  requireThat(awardsReleased(e,asOf),404,'Certificate not found.');
   let rank;
   if(id.endsWith('-E')){
     rank=await place(a,e);

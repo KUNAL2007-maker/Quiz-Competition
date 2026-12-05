@@ -115,7 +115,12 @@ export const db={
   documentName:path=>root()+'/'+path,
   async get(path){const doc=await call(root()+'/'+path);return doc?{data:unpack(doc.fields),version:doc.updateTime}:null},
   async write(changes,transaction){
-    const writes=changes.map(({path,data,version,remove})=>remove?{delete:root()+'/'+path,currentDocument:{updateTime:version}}:({update:{name:root()+'/'+path,fields:fields(data)},currentDocument:version?{updateTime:version}:{exists:false},...(path.startsWith('attempts/')&&data.status==='completed'?{updateTransforms:[{fieldPath:'publishedAt',setToServerValue:'REQUEST_TIME'}]}:{})}));
+    const writes=changes.map(({path,data,version,remove,timestampField})=>{
+      if(remove)return {delete:root()+'/'+path,currentDocument:{updateTime:version}};
+      const stamp=timestampField||(path.startsWith('attempts/')&&data.status==='completed'?'publishedAt':null);
+      return {update:{name:root()+'/'+path,fields:fields(data)},currentDocument:version?{updateTime:version}:{exists:false},
+        ...(stamp?{updateTransforms:[{fieldPath:stamp,setToServerValue:'REQUEST_TIME'}]}:{})};
+    });
     return call(root()+':commit',{writes,...(transaction?{transaction}:{})});
   },
   async admit(event,changes) {

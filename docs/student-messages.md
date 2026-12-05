@@ -421,7 +421,7 @@ The following sections list the app's wording for instructions, confirmations, v
 - Start before entry closes to get your full quiz time. Questions move forward only. An answer counts when you confirm it before the timer ends.
 - Fair play
 - Work independently and keep questions private. You can read the warning limit before starting an official competition. You can request a review of a technical interruption. Practice quizzes allow retakes.
-- Every eligible finisher earns a ranking and certificate, including a zero score. Abandoned or disqualified attempts are ineligible. Official answer keys open after the competition finishes.
+- Every eligible finisher earns a ranking and certificate, including a zero score. Abandoned or disqualified attempts are ineligible. Official answer keys open after the competition finishes. Certificates are released 12 hours after an official competition ends. If the organizer deletes it before release, no certificates are issued. After release, eligible certificates remain available to download and verify.
 - Browse competitions
 - Privacy questions
 - Refund support

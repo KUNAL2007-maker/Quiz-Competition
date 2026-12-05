@@ -69,7 +69,7 @@ export async function manage(id,body=null,host) {
     updated.deleted=true;updated.stoppedAt=current.stoppedAt||now;
   }else requireThat(false,400,'Choose a competition action.');
   const event=publicEvent(updated);
-  await db.write([{path:'decks/'+id,data:updated,version:deck.version},body.action==='delete'?
+  await db.write([{path:'decks/'+id,data:updated,version:deck.version,...(body.action==='delete'?{timestampField:'deletedAt'}:{})},body.action==='delete'?
     {path:'events/'+id,remove:true,version:summary.version}:{path:'events/'+id,data:event,version:summary.version}]);
   return {event,revision:updated.revision,deleted:!!updated.deleted};
 }
