@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {db,mutate} from './cloud.js';
-import {beginCountdown,configureScreen,deck} from './competition.js';
+import {beginCountdown,configureScreen,deck,deliverFirstQuestion} from './competition.js';
 import {act,createAttempt,digest,publicEvent,requireThat,view} from './domain.js';
 import {settings,item} from './integrity.js';
 
@@ -28,12 +28,13 @@ export async function adminTest(id,host,body,now=Date.now()){
       }
       const a=createAttempt(event,host,{fullName:'Host test',username:'Host test'},now,randomUUID());
       configureScreen(a,body.screen);
-      beginCountdown(a,3000);
+      beginCountdown(a,3000,body.delivery===true);
       return {...a,version,previous:body.previous||null};
     }
     requireThat(old?.version===version&&old.nonce===body.nonce,409,'Reopen the test from the admin console.');
     if(old.status!=='active'||now<old.started)return null;
     const a=structuredClone(old);
+    if(body.action==='sync')deliverFirstQuestion(a,now);
     act(a,event,body,Math.max(now,a.opened));
     return JSON.stringify(old)===JSON.stringify(a)?null:a;
   });

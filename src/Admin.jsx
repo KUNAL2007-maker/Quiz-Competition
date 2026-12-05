@@ -34,7 +34,7 @@ function Question({question, number, update, remove}) {
 function ManageCompetition({id, onSaved, onDeleted, onCopy}) {
   const [record,setRecord]=useState(null), [rows,setRows]=useState([]), [error,setError]=useState(''), [busy,setBusy]=useState(false);
   const [reload,setReload]=useState(0), [confirm,setConfirm]=useState(''), [message,setMessage]=useState('');
-  const [fastResults,setFastResults]=useState(null);
+  const [fastResults,setFastResults]=useState(null),[gradingQuestion,setGradingQuestion]=useState(0);
   async function reviewTiming(){
     setBusy(true);setError('');
     try{
@@ -44,7 +44,7 @@ function ManageCompetition({id, onSaved, onDeleted, onCopy}) {
     finally{setBusy(false)}
   }
   useEffect(()=>{
-    let active=true;setRecord(null);setError('');setConfirm('');
+    let active=true;setRecord(null);setError('');setConfirm('');setGradingQuestion(0);
     api('/admin/events/'+id).then(r=>{if(active){setRecord(r);setRows(r.questions.map(makeRow));}})
       .catch(e=>active&&setError(e.message));
     return ()=>{active=false};
@@ -55,6 +55,8 @@ function ManageCompetition({id, onSaved, onDeleted, onCopy}) {
     try{
       const body={action,revision:record.revision};
       if(action==='adminOpen')body.enabled=fields;
+      if(action==='extend')body.closes=new Date(fields.get('closes')).getTime();
+      if(action==='grading')Object.assign(body,{question:gradingQuestion,accepted:fields.getAll('accepted').map(Number),reason:fields.get('reason')});
       if(action==='registration')Object.assign(body,{emails:fields.get('emails').split(/[\s,;]+/).filter(Boolean),prizePool:fields.get('prizePool'),registrationUrl:fields.get('registrationUrl')});
       if(action==='restoreEmails')body.emails=fields.get('emails').split(/[\s,;]+/).filter(Boolean);
       if(action==='edit')Object.assign(body,{title:fields.get('title'),description:fields.get('description'),
@@ -80,6 +82,16 @@ function ManageCompetition({id, onSaved, onDeleted, onCopy}) {
         {record.adminOpen&&<Link className="btn" to={'/quiz/'+id+'?hostTest=1'}>Open test quiz</Link>}
       </section>}
       {!record.event.archived&&<SecurityMonitor id={id}/>}
+      {!record.event.archived&&record.event.mode!=='practice'&&Date.now()>=record.event.closes&&Date.now()<record.event.closes+12*3600000&&<form className="admin-form stack" onSubmit={ev=>{ev.preventDefault();save('grading',new FormData(ev.currentTarget))}}>
+        <h3>Correct an answer key</h3><p>The accepted answers apply to every completed attempt in this competition.</p>
+        <label>Question<select value={gradingQuestion} onChange={ev=>setGradingQuestion(Number(ev.target.value))}>{rows.map((q,i)=><option key={i} value={i}>{i+1}. {q.text}</option>)}</select></label>
+        <fieldset key={gradingQuestion}><legend>Accepted answers</legend>{rows[gradingQuestion]?.options.map((v,i)=><label className="choice" key={i}><input type="checkbox" name="accepted" value={i} defaultChecked={(record.grading?.[gradingQuestion]||[rows[gradingQuestion].correctIndex]).includes(i)}/>{v}</label>)}</fieldset>
+        <label>Reason<textarea required minLength={5} maxLength={500} name="reason"/></label><button disabled={busy}>Apply correction to all results</button>
+      </form>}
+      {record.locked&&!record.event.archived&&!record.stopped&&Date.now()<record.event.closes&&<form className="admin-form stack" onSubmit={ev=>{ev.preventDefault();save('extend',new FormData(ev.currentTarget))}}>
+        <h3>Extend entry</h3><label>New closing time<input type="datetime-local" name="closes" required min={localDate(record.event.closes)} /></label>
+        <p>Students already taking the quiz keep their original question timers.</p><button disabled={busy}>Extend entry window</button>
+      </form>}
       {record.registration && <section className="admin-form stack" aria-label="Paid registrations">
         <h3>Paid registrations ({record.registration.emails.length+record.registration.legacyCount})</h3>
         {record.registration.emails.length>0?<ul className="paid-roster">{record.registration.emails.map(email=><li key={email}>{email}</li>)}</ul>:!record.registration.legacyCount&&<p>No registrations yet.</p>}

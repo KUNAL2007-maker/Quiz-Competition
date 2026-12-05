@@ -16,7 +16,7 @@ export function AccountProvider({children}){
   const [state,set]=useState({user:null,profile:null,admin:false,loading:!!auth,error:''});const epoch=useRef(0);
   const refresh=useCallback(async()=>{
     const id=++epoch.current,user=auth?.currentUser?.emailVerified ? auth.currentUser : null;
-    set({user,profile:null,admin:false,loading:!!user,error:''});
+    set(previous=>user && previous.user?.uid===user.uid?{...previous,error:''}:{user,profile:null,admin:false,loading:!!user,error:''});
     if(!user)return;
     try{const val=await api('/me');if(id===epoch.current)set({user,profile:val.profile,admin:val.admin,loading:false,error:''})}
     catch(e){if(id!==epoch.current)return;
@@ -33,7 +33,13 @@ export function AccountProvider({children}){
       current=verified;
       refresh();
     });
-    return ()=>{++epoch.current;unsubscribe()};
+    const expired=ev=>{
+      if(auth.currentUser?.uid!==ev.detail)return;
+      try{sessionStorage.setItem('origin-sign-in-notice','expired')}catch{}
+      signOut(auth).catch(()=>{});
+    };
+    window.addEventListener('origin-auth-expired',expired);
+    return ()=>{++epoch.current;unsubscribe();window.removeEventListener('origin-auth-expired',expired)};
   },[refresh]);
   return <Context.Provider value={{...state,refresh}}>{children}</Context.Provider>
 }
@@ -43,6 +49,7 @@ export function Login(){
   const [mode,setMode]=useState('login'), [msg,setMsg]=useState(''), [busy,setBusy]=useState(false);
   const [remember,setRemember]=useState(()=>{try{return localStorage.getItem('origin-remember-device')!=='off'}catch{return true}}), [verificationPending,setPending]=useState(false);
   const [showPassword,setShowPassword]=useState(false);
+  useEffect(()=>{try{if(sessionStorage.getItem('origin-sign-in-notice')==='expired'){sessionStorage.removeItem('origin-sign-in-notice');setMsg('Please sign in again with the same account to continue.')}}catch{}},[]);
   const [prepared,setPrepared]=useState(null);
   useEffect(()=>{
     if(!auth || user || restoring || busy || mode==='reset')return;
@@ -50,7 +57,7 @@ export function Login(){
     setPrepared(null);
     setPersistence(auth,remember?browserLocalPersistence:browserSessionPersistence)
       .then(()=>{if(current)setPrepared(remember)})
-      .catch(()=>{if(current)setMsg('Your browser could not save the sign-in preference. Check its storage settings and try again.')});
+      .catch(async()=>{try{await setPersistence(auth,inMemoryPersistence);if(current){setPrepared(remember);setMsg('This browser can only keep you signed in while this page is open.')}}catch{if(current)setMsg('Open Null Origin in your browser to sign in.')}});
     return ()=>{current=false};
   },[remember,user,restoring,busy,mode]);
   function rememberDevice(checked){
@@ -98,7 +105,7 @@ export function Login(){
         }finally{await signOut(auth)}
         return;
       }
-      await setPersistence(auth,persistence);
+      try{await setPersistence(auth,persistence)}catch{await setPersistence(auth,inMemoryPersistence)}
     }catch(err){setMsg(friendly(err))}finally{setBusy(false)}
   }
   function switchMode(next){setMode(next);setPending(false);setShowPassword(false);setMsg('')}
@@ -161,7 +168,7 @@ export function Profile(){
          <p>{[google&&'Google',password&&'Email and password'].filter(Boolean).join(' · ')||'Verified account'}</p>
          {!user.emailVerified&&<div className="actions"><button disabled={busy} onClick={()=>job(async()=>{await api('/mail/verify',{});set('Verification email sent.')})}>Resend verification</button><button disabled={busy} onClick={()=>job(async()=>{await user.reload();await user.getIdToken(true);await refresh()})}>I verified my email</button></div>}
          {google&&!password&&<div className="profile-linking"><h3>Add password sign-in</h3>{!linkSent?<button disabled={busy} onClick={()=>job(async()=>{await reauthenticateWithPopup(user,new GoogleAuthProvider());await user.getIdToken(true);await api('/mail/link',{});setLink(true);set('Check your email for a six-digit code.')})}>Verify with Google and send code</button>:<form className="profile-form" onSubmit={e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));job(async()=>{await api('/mail/confirm',data);await user.reload();await refresh();setLink(false);set('Password linked. You can now use either sign-in method.')})}}>
-           <label>Email code<input name="code" pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" required/></label><label>New password<input name="password" type="password" autoComplete="new-password" minLength="8" required/></label><button disabled={busy}>Set password</button></form>}</div>}
+           <label>Email code<input name="code" pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" required/></label><label>New password<input name="password" type="password" autoComplete="new-password" minLength="8" required/></label><button disabled={busy}>Set password</button><button type="button" disabled={busy} onClick={()=>setLink(false)}>Request a new code</button></form>}</div>}
        </section>
      </aside>
    </div>
@@ -169,6 +176,6 @@ export function Profile(){
 }
 export function EmailAction(){
  const [params]=useSearchParams(),code=params.get('oobCode'),reset=params.get('mode')==='resetPassword';const [msg,set]=useState('Checking your link…'),[ready,setReady]=useState(false);
- useEffect(()=>{let alive=true;async function go(){try{if(!auth||!code)throw Error('This email link is incomplete.');if(reset){await verifyPasswordResetCode(auth,code);if(alive){setReady(true);set('Choose your new password.')}}else if(params.get('mode')==='verifyEmail'){await applyActionCode(auth,code);if(auth.currentUser){await auth.currentUser.reload();await auth.currentUser.getIdToken(true)}if(alive)set('Your email is verified. Sign in with the same email and password to continue.')}else throw Error('Unknown email action.')}catch(e){if(alive)set(friendly(e))}}go();return()=>{alive=false}},[code,reset]);
+ useEffect(()=>{let alive=true;async function go(){try{if(!auth||!code)throw Error('This email link is incomplete. Return to sign in and request a new email.');if(reset){await verifyPasswordResetCode(auth,code);if(alive){setReady(true);set('Choose your new password.')}}else if(params.get('mode')==='verifyEmail'){await applyActionCode(auth,code);if(auth.currentUser){await auth.currentUser.reload();await auth.currentUser.getIdToken(true)}if(alive)set('Your email is verified. Sign in with the same email and password to continue.')}else throw Error('This email link is unavailable. Return to sign in and request a new email.')}catch(e){if(alive)set(friendly(e))}}go();return()=>{alive=false}},[code,reset]);
  return <section className="page narrow panel stack"><h1>{reset?'Reset password':'Email verification'}</h1><Msg>{msg}</Msg>{ready&&<form className="stack" onSubmit={async e=>{e.preventDefault();try{await confirmPasswordReset(auth,code,new FormData(e.currentTarget).get('password'));setReady(false);set('Password updated. You can sign in.')}catch(err){set(friendly(err))}}}><label>New password<input name="password" type="password" autoComplete="new-password" minLength="8" required/></label><button className="btn">Save password</button></form>}<Link to="/login">Continue to sign in</Link></section>
 }

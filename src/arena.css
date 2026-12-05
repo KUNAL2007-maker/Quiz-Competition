@@ -116,7 +116,7 @@
 
 .quiz-stage{min-height:100vh;min-height:100dvh;background:#111110;padding:clamp(16px,4vw,52px) max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 .quiz-stage .quiz-page{width:100%;max-width:1060px;margin-inline:auto;min-width:0}
-.quiz-page .quiz{min-height:0}.quiz-page .choice{min-height:44px;overflow-wrap:anywhere}.quiz-page .quiz-back{justify-self:start}.quiz-page fieldset{min-width:0}.quiz-page .quiz-recovery{padding-block:1rem}.quiz-page legend{max-width:100%}.quiz-page legend:focus{outline:none}
+.quiz-page .quiz{min-height:0}.quiz-page .choice{min-height:44px;overflow-wrap:anywhere}.quiz-page .quiz-back{justify-self:start}.quiz-page fieldset{min-width:0}.quiz-page .quiz-recovery{padding-block:1rem}.quiz-page legend{max-width:100%;white-space:normal;overflow-wrap:anywhere}.quiz-page .choice>span{min-width:0}.quiz-page dialog{max-height:90dvh;overflow:auto}.quiz-page legend:focus{outline:none}
 @media(max-width:600px){.quiz-stage{padding-top:18px}.quiz-page .bottom,.quiz-recovery button{width:100%}}
 
 .ticket-meta .ticket-paid{border:1px solid #747a59;border-radius:999px;padding:.15em .7em;color:#dae5bd}

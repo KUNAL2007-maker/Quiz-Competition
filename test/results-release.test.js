@@ -20,6 +20,7 @@ test('the server independently gates final tables, certificate lists and both QR
     docs.set('boards/'+e.id,{final:true,checked:e.closes,records:{[key]:{username:a.username,score:1,elapsed:340}}});
   }
   t.mock.method(db,'get',async path=>docs.has(path)?{data:docs.get(path)}:null);
+  t.mock.method(db,'write',async changes=>{for(const c of changes)docs.set(c.path,c.data)});
   t.mock.method(db,'query',async(coll,filters)=>attempts.filter(a=>filters.every(([key,,value])=>a[key]===value)));
   let now=resultsReleaseAt(early)-1;
   t.mock.method(Date,'now',()=>now);

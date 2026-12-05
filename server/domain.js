@@ -117,9 +117,17 @@ export function act(a,e,b,now){
 }
 export function view(a,e){
   const base={policy:a.policy||legacySecurity,screen:a.screen||'fullscreen',status:a.status,index:a.index,nonce:a.nonce,count:e.questions.length,warnings:a.violations.length-(a.forgiven||0),lastIncident:a.lastIncident,deadline:a.deadline};
-  if(a.status==='active'&&Date.now()<a.started)return {...base,status:'countdown',begins:a.started};
+  if(a.status==='active'&&(Date.now()<a.started||a.awaitingFirstQuestion))return {...base,status:'countdown',begins:a.started};
   if(a.status==='active'){const {q,options}=item(a,e,a.index);return {...base,question:{text:q.text,options:options.map(i=>q.options[i])},expires:a.opened+e.seconds*1000}}
-  return {...base,score:a.score,elapsed:a.elapsed};
+  return {...base,score:officialScore(a,e),elapsed:a.elapsed,...(a.replacementApproved?{replacementApproved:true}:{})};
+}
+export function officialScore(a,e){
+  if(!e.grading || !Array.isArray(a.answers))return a.score;
+  return a.answers.reduce((score,choice,index)=>{
+    const original=a.assignment?.[index]?.question??index;
+    const accepted=e.grading[original]||[e.questions[original].correctIndex];
+    return score+Number(choice!==null && accepted.includes(choice));
+  },0);
 }
 export function ranked(rows){
   const sorted=rows.toSorted((a,b)=>b.score-a.score||a.elapsed-b.elapsed||a.username.localeCompare(b.username));

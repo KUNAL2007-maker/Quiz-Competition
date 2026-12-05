@@ -35,9 +35,9 @@ export function item(a,e,i){
 export function logSignals(a,signals,now){
   if(!a.policy?.logging||!Array.isArray(signals))return;
   for(const s of signals.slice(0,12)){
-    if(!s||!idOK(s.id)||!['recovered','returned','resize','shortcut','offline','resumed','interruption'].includes(s.kind))continue;
+    if(!s||!idOK(s.id)||!['recovered','returned','resize','shortcut','offline','resumed','interruption','displayed'].includes(s.kind))continue;
     if(a.securityLog?.some(x=>x.id===s.id))continue;
-    append(a,{id:s.id,kind:s.kind,at:now,duration:duration(s.duration),qualifies:false});
+    append(a,{id:s.id,kind:s.kind,at:now,duration:duration(s.duration),...(Number.isInteger(s.index)&&s.index>=0&&s.index<=a.index?{index:s.index}:{}),qualifies:false});
   }
 }
 const duration=n=>Number.isFinite(n)?Math.max(0,Math.min(86400000,Math.round(n))):0;

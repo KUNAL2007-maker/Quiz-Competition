@@ -2,6 +2,7 @@ import {settings} from './integrity.js';
 import {securityReview} from './securityReview.js';
 import {db} from './cloud.js';
 import {requireThat,publicEvent,eventData,idOK,registrationEmails,registrationLink,optionalPrize,digest} from './domain.js';
+import {resultsReleaseAt} from '../shared/results.js';
 import {stage} from './competition.js';
 
 export async function manage(id,body=null,host) {
@@ -20,7 +21,7 @@ export async function manage(id,body=null,host) {
   const started=current.started || !!(await db.query('attempts',[['eventId','EQUAL',id]],[],1,['eventId'])).length;
   if(!body){
     const registration=current.mode==='paid'?{emails:[...(current.registeredEmails||[])].sort(),legacyCount:current.allowed?.length||0}:undefined;
-    return {event:publicEvent(current),adminOpen:current.adminOpen===true,questions:current.questions,security:settings(current.security),registration,revision,locked:started,stopped:!!current.stoppedAt};
+    return {event:publicEvent(current),adminOpen:current.adminOpen===true,questions:current.questions,grading:current.grading,security:settings(current.security),registration,revision,locked:started,stopped:!!current.stoppedAt};
   }
   requireThat(body.revision===revision,409,'Another change was saved. Reload this competition.');
   const now=Date.now();
@@ -31,6 +32,19 @@ export async function manage(id,body=null,host) {
     requireThat(valid.closes>now,400,'Last entry must be in the future.');
     for(const key of ['title','description','opens','closes','seconds','questions'])updated[key]=valid[key];
     if(body.security)updated.security=settings(body.security);
+  }else if(body.action==='extend'){
+    requireThat(!current.stoppedAt && now<current.closes && Number.isSafeInteger(body.closes) && body.closes>current.closes,409,'Choose a later closing time while entry is open.');
+    updated.closes=body.closes;
+  }else if(body.action==='grading'){
+    requireThat(host?.admin && host.verified,403,'Access unavailable.');
+    requireThat(current.mode!=='practice'&&now>=current.closes&&now<resultsReleaseAt(current)&&await stage(current,now),409,'Corrections open after attempts finish and close when final standings are released.');
+    const q=current.questions[body.question],choices=body.accepted;
+    requireThat(Number.isInteger(body.question)&&q&&Array.isArray(choices)&&choices.length>0&&choices.length<=q.options.length&&choices.every(i=>Number.isInteger(i)&&i>=0&&i<q.options.length),400,'Choose the question and its accepted answers.');
+    requireThat(typeof body.reason==='string'&&body.reason.trim().length>=5&&body.reason.length<=500,400,'Record a reason for this correction.');
+    updated.grading={...current.grading,[body.question]:[...new Set(choices)].sort()};
+    updated.gradingVersion=(current.gradingVersion||0)+1;
+    await db.write([{path:'decks/'+id,data:updated,version:deck.version},{path:'gradingReviews/'+digest(id,updated.gradingVersion),data:{at:now,reviewer:host.uid,question:body.question,accepted:updated.grading[body.question],reason:body.reason.trim()}}]);
+    return {event:publicEvent(updated),revision:updated.revision};
   }else if(body.action==='registration'||body.action==='restoreEmails'){
     const restore=body.action==='restoreEmails';
     requireThat(current.mode==='paid'&&(restore||(!current.stoppedAt&&now<current.closes)),409,'Registration is closed.');

@@ -33,7 +33,7 @@ export default function QuizCheck({challenge,onReady,onVerified,disabled}){
     if(!running)return;
     let widget,active=true,submitted=false;
     const fail=()=>{
-      if(active && !submitted){setMessage('Verification was interrupted. Please try again.');setRunning(false)}
+      if(active && !submitted){setMessage('Verification was interrupted. Select Verify and start to try again.');setRunning(false)}
       return true;
     };
     loadTurnstile().then(turnstile=>{
@@ -53,7 +53,7 @@ export default function QuizCheck({challenge,onReady,onVerified,disabled}){
     }).catch(fail);
     return ()=>{active=false;if(widget!=null)window.turnstile.remove(widget)};
   },[running,challenge]);
-  if(!challenge)return <p role="status">Verification is unavailable. Reload to try again.</p>;
+  if(!challenge)return <div className="stack"><p role="status">Verification is unavailable. Reload the competition to try again.</p><button onClick={()=>location.reload()}>Reload competition</button></div>;
   return <div className="stack" aria-label="Quiz verification">
     <p>The countdown starts automatically after verification.</p>
     {message&&<p role="status">{message}</p>}

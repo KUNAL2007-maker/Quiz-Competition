@@ -26,14 +26,14 @@ export function SecurityMonitor({id}){
     try{await api('/admin/events/'+id,{action:'review',attempt,decision:f.get('decision'),reason:f.get('reason')});await load()}
     catch(e){setError(e.message)}finally{setBusy(false)}
   }
-  return <section className="admin-form stack"><h3>Fair play review</h3><button disabled={busy} onClick={()=>load()}>{rows?'Refresh attempts':'View attempts'}</button>{error&&<p role="alert">{error}</p>}
+  return <section className="admin-form stack"><h3>Attempt review</h3><button disabled={busy} onClick={()=>load()}>{rows?'Refresh attempts':'View attempts'}</button>{error&&<p role="alert">{error}</p>}
     {rows&&<><label>Show attempts<select value={filter} onChange={e=>setFilter(e.target.value)}>{Object.keys(filters).map(k=><option key={k}>{k}</option>)}</select></label>
       {!rows.some(filters[filter])&&<p>No matching attempts on the loaded pages.</p>}
       {rows.filter(filters[filter]).map(r=><details key={r.id}><summary>{r.name} · {r.username} · {r.status}</summary><p>{r.id} · {r.mode} · {r.screen} · {r.warnings} qualifying · {r.log.filter(x=>!x.qualifies).length} logged signals</p>
         {r.status==='disqualified'&&<p>Last qualifying activity: {r.reason}</p>}
-        <ul>{r.log.map(x=><li key={x.id}>{date(x.at)} · {x.kind} · {(x.duration/1000).toFixed(1)} s · {x.qualifies?'qualifying':'non-penalized'}</li>)}</ul>
+        <ul>{r.log.map(x=><li key={x.id}>{date(x.at)} · {x.kind}{Number.isInteger(x.index)?' · Q'+(x.index+1):''} · {(x.duration/1000).toFixed(1)} s · {x.qualifies?'qualifying':'non-penalized'}</li>)}</ul>
         {r.reviews.map((v,i)=><p key={i}>{date(v.at)} · Manual review · {v.decision} · {v.reason}</p>)}
-        {r.status==='disqualified'&&<form className="stack" onSubmit={e=>review(e,r.id)}><label>Decision<select name="decision"><option value="uphold">Uphold disqualification</option><option value="overturn">Overturn and apply original timer</option></select></label><label>Reason<textarea required minLength={5} maxLength={500} name="reason"/></label><button disabled={busy}>Record decision</button></form>}
+        <form className="stack" onSubmit={e=>review(e,r.id)}><label>Decision<select name="decision"><option value="note">Record a technical review</option>{r.status!=='completed'&&<option value="replacement">Authorize a replacement while entry is open</option>}{r.status==='disqualified'&&<><option value="uphold">Uphold disqualification</option><option value="overturn">Overturn and apply original timer</option></>}</select></label><label>Reason<textarea required minLength={5} maxLength={500} name="reason"/></label><button disabled={busy}>Record decision</button></form>
       </details>)}{next&&<button disabled={busy} onClick={()=>load(true)}>Load more attempts</button>}</>}
     </section>
 }
