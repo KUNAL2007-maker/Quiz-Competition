@@ -24,6 +24,7 @@ function fittedSize(text, start, width, family) {
 
 export const CertificateArtwork = forwardRef(function CertificateArtwork({ cert }, ref) {
   const excellent = cert.type === 'excellence';
+  const placement = excellent && (cert.rankLabel || (Number.isInteger(cert.rank) && 'RANK ' + cert.rank));
   const title = awardName(cert.type);
   const content = useMemo(() => {
     const verifyUrl = new URL('/verify/' + encodeURIComponent(cert.id), 'https://www.nullorigin.live');
@@ -60,12 +61,17 @@ export const CertificateArtwork = forwardRef(function CertificateArtwork({ cert 
           <text x="600" y="263" fontSize="38" fontWeight="800" letterSpacing=".8" fill={titleColor}>{title.toUpperCase()}</text>
           <text x="600" y="330" fontSize="22">Proudly presented to</text>
           <text x="600" y="408" fontFamily="Georgia, serif" fontWeight="700" fontSize={content.nameSize} fill={titleColor}>{cert.fullName}</text>
-          {excellent && <text x="600" y="463" fontSize="30" fill={bronze} fontWeight="700">RANK {cert.rank}</text>}
-          <g transform={excellent ? 'translate(0 30)' : undefined}>
+          {placement && <text x="600" y="463" fontSize="30" fill={bronze} fontWeight="700">{placement}</text>}
+          {cert.archived ? <g fontSize="19" transform={excellent ? 'translate(0 26)' : undefined}>
+            <text x="600" y="480">{excellent ? (placement ? 'has secured '+placement+' in ' : 'has excelled in ') : 'has actively participated in '}<tspan fontWeight="700">{cert.eventTitle}</tspan>,</text>
+            <text x="600" y="509">a national-level cybersecurity championship organized by <tspan fontWeight="700">Team Null Origin</tspan>,</text>
+            <text x="600" y="538">and is awarded the <tspan fontWeight="700" fill={bronze}>{title}</tspan> for their</text>
+            <text x="600" y="567">{excellent ? 'outstanding performance and excellence' : 'active engagement and commitment'} throughout the competition.</text>
+          </g> : <g transform={excellent ? 'translate(0 30)' : undefined}>
             <text x="600" y="480" fontSize="19">{excellent ? 'for outstanding performance in' : 'for participation in'}</text>
             <text x="600" y="518" fontSize={content.eventSize} fontWeight="700" fill={titleColor}>{cert.eventTitle}</text>
             <text x="600" y="555" fontSize="19">organized by Team Null Origin</text>
-          </g>
+          </g>}
           <g transform="translate(277 657)" fill="none" stroke="#182334" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round">
             <path d={convenerSignature} />
           </g>

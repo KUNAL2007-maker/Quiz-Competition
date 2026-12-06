@@ -48,4 +48,12 @@ test('the server independently gates final tables, certificate lists and both QR
   now=resultsReleaseAt(late);
   assert.equal((await get('certificates',holder)).certificates.length,4);
   assert.deepEqual((await get('certificates',{uid:'spectator',verified:true})).certificates,[]);
+  now+=10*366*24*60*60*1000;
+  const yearsLater=(await get('certificates',holder)).certificates;
+  assert.equal(yearsLater.length,4);
+  for(const award of yearsLater){
+    const record=await get('verify/'+award.id);
+    assert.equal(record.valid,true);
+    assert.equal(record.type,award.type);
+  }
 });
