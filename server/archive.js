@@ -1,5 +1,6 @@
 import archive from './archive-data.json' with {type:'json'};
 import awards from './archived-awards.json' with {type:'json'};
+import {archiveIndex} from './archiveIndex.js';
 import {Fault,requireThat} from './domain.js';
 
 const events=new Map(archive.map(event=>[event.id,event]));
@@ -18,7 +19,7 @@ const origin='https://firestore.googleapis.com/v1/projects/nifty-reserve-5ggh3/d
 export async function verifyHistorical(input,lookup=fetch){
   const id=input.toUpperCase();
   requireThat(/^NO26-(PRT|EXC)-(?:CDD-)?[A-Z0-9-]{1,70}$/u.test(id),404,'Certificate not found.');
-  const saved=awards.find(record=>record.id===id);
+  const saved=awards.find(record=>record.id===id)||archiveIndex()?.awards.find(record=>record.id===id);
   if(saved){
     const event=archive.find(e=>e.title===saved.eventTitle);
     const record={valid:true,...saved,eventId:event.id,eventEndedAt:event.closes};

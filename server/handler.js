@@ -1,7 +1,8 @@
 import {item,settings} from './integrity.js';
 import {db,identify,mutate,confirmHost} from './cloud.js';
 import {emailKey,digest,requireThat,profileData,eventData,publicEvent,Fault,canEnterPaid} from './domain.js';
-import {deck,play,publish,board,standings,certificateList,verify,stage,attemptId} from './competition.js';
+import {deck,play,publish,board,standings,verify,stage,attemptId} from './competition.js';
+import {accountAwards} from './accountAwards.js';
 import {archiveDirectory,archiveSummary,archivedEvent,archivedBoard,verifyHistorical} from './archive.js';
 import {manage} from './manage.js';
 import {adminTest} from './adminTest.js';
@@ -53,7 +54,7 @@ export async function dispatch(method,path,b,user,ip,receivedAt=Date.now()){
     if(archive){requireThat(get,409,'This historical competition is read-only.');return {event:archiveSummary(archive),questions:archive.questions,locked:true,stopped:true,revision:0};}
     return manage(op,get?null:b,user);
   }
-  if(key==='certificates'&&get)return certificateList(user);
+  if(key==='certificates'&&get)return accountAwards(user);
   if(key==='quiz'&&id){
     const e=await deck(id);
     if(post && !op)return play(e,user,b,receivedAt,changes=>db.admit(e,changes));
