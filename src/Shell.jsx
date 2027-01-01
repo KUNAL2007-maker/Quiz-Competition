@@ -78,7 +78,10 @@ export default function Shell() {
   if (privatePage && user && error) return <main className="page"><p role="alert">Your account could not be loaded.</p><button onClick={refresh}>Try again</button></main>;
   if (!user && privatePage) {
     const next = pathname === '/' ? '' : '?next=' + encodeURIComponent(pathname + search + hash);
-    return <Navigate to={'/login' + next} replace/>;
+    return <main className="page" role="status">
+      Opening sign-in…
+      <Navigate to={'/login' + next} replace/>
+    </main>;
   }
   if (pathname.toLowerCase().replace(/\/+$/,'') === '/admin' && !admin) {
     return loading ? <main role="status">Checking access.</main> : <Navigate to="/" replace/>;
