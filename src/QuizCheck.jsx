@@ -55,7 +55,8 @@ export default function QuizCheck({challenge,onReady,onVerified,disabled}){
   },[running,challenge]);
   if(!challenge)return <div className="stack"><p role="status">Verification is unavailable. Reload the competition to try again.</p><button onClick={()=>location.reload()}>Reload competition</button></div>;
   return <div className="stack" aria-label="Quiz verification">
-    <p>The countdown starts automatically after verification.</p>
+    {!running&&<p>The countdown starts automatically after verification.</p>}
+    {running&&!message&&<p role="status">Waiting for verification. Complete the check when it appears.</p>}
     {message&&<p role="status">{message}</p>}
     {running?<div ref={container}/>:<button className="btn" disabled={disabled} onClick={async()=>{if(preparing.current)return;preparing.current=true;try{if(await onReady()){setMessage('');setRunning(true)}}finally{preparing.current=false}}}>Verify and start</button>}
   </div>;

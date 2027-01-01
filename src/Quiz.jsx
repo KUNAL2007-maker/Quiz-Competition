@@ -7,7 +7,7 @@ import {useEvents} from './events';
 import {api,date,duration} from './client';
 import {Layers, ShieldAlert, Timer} from 'lucide-react';
 import QuizCheck from './QuizCheck';
-import {fullscreenElement} from './quizSignals.js';
+import {fullscreenElement,quizSignalId} from './quizSignals.js';
 import {defaultSecurity} from '../shared/security.js';
 import {useFairPlay} from './useFairPlay.js';
 function Warning({number,limit,kind,message,onReturn}){
@@ -28,9 +28,38 @@ export default function Quiz(){
  const {id}=useParams(),{user,admin}=useAccount(),[params]=useSearchParams();
  const hostTest=params.get('hostTest')==='1';
  if(hostTest&&!admin)return <Navigate to="/competitions" replace/>;
- return <Attempt key={[id,user?.uid,hostTest].join(':')} id={id} hostTest={hostTest}/>;
+ return <QuizSession key={[id,user?.uid,hostTest].join(':')} id={id} hostTest={hostTest}/>;
 }
-function Attempt({id,hostTest}){
+function QuizSession({id,hostTest}){
+ const [issue,setIssue]=useState(null);
+ const [rechecked,setRechecked]=useState(false);
+ function recover(error){
+   // Remount once to fetch the student's current attempt. Never replay a
+   // start, answer or warning from the old session against a different one.
+   if(!hostTest&&error.status===409&&!rechecked)setRechecked(true);
+   else setIssue(error);
+ }
+ if(!issue)return <Attempt key={String(rechecked)} id={id} hostTest={hostTest} onIssue={recover}/>;
+ const conflict=issue.status===409;
+ if(!hostTest)return <section className="page quiz-page">
+   <h1>{issue.title||'Your quiz'}</h1>
+   <div className="panel stack">
+     <p role="alert">{conflict?'Your attempt has changed. Reconnect to check your saved progress.':issue.message}</p>
+     <button className="btn" onClick={()=>setIssue(null)}>Reconnect to attempt</button>
+     <Link to="/competitions">Back to competitions</Link>
+   </div>
+ </section>;
+ return <section className="page quiz-page">
+   <Link className="quiz-back" to="/admin">Back to admin console</Link>
+   <p className="eyebrow">Private admin test</p>
+   <h1>{issue.title||'Test unavailable'}</h1>
+   <div className="panel stack">
+     <p role="alert">{conflict?'This page is out of sync. Open the current test to check for a saved attempt.':issue.message}</p>
+     {conflict&&<button className="btn" onClick={()=>setIssue(null)}>Open current test</button>}
+   </div>
+ </section>;
+}
+function Attempt({id,hostTest,onIssue}){
  const {user,profile,loading:authLoading}=useAccount(),{events,now:directoryNow,error:dirError,loading}=useEvents();
  const [testEvent,setTestEvent]=useState(null);
  const e=hostTest?testEvent:events.find(x=>x.id===id)||testEvent;
@@ -48,7 +77,7 @@ function Attempt({id,hostTest}){
  const fairPlayRules=[policy.tab&&'Keep the quiz tab visible.',policy.fullscreen&&policy.mode!=='disabled'&&'Stay in full screen when it is in use.',policy.clipboard&&'Do not copy, cut or paste quiz content.'].filter(Boolean).join(' ');
  function signal(kind,duration=0){
    if(!policy.logging||signalQueue.current.length>=12||signalQueue.current.some(s=>s.kind===kind&&Date.now()-s.when<1000))return;
-   signalQueue.current.push({id:crypto.randomUUID(),kind,duration,index:active.current?.index,when:Date.now()})
+   signalQueue.current.push({id:quizSignalId(),kind,duration,index:active.current?.index,when:Date.now()})
  }
  async function sendAction(body){
    const signals=signalQueue.current.slice();
@@ -90,6 +119,16 @@ function Attempt({id,hostTest}){
    }
  }
  const apply=r=>{if(!mounted.current)return;
+   // Keep the last good view until a complete, timed question is available.
+   const q=r.question;
+   if(!r.nonce||!Number.isFinite(r.serverNow)||
+      (r.status==='countdown'&&!Number.isFinite(r.begins))||
+      (r.status==='active'&&(!Number.isFinite(r.expires)||!Number.isInteger(r.index)||
+       typeof q?.text!=='string'||!q.text.trim()||!Array.isArray(q.options)||q.options.length<2||
+       !q.options.every(o=>typeof o==='string'&&o.trim())))||
+      !['countdown','active','completed','disqualified','abandoned'].includes(r.status)){
+     throw Error('The quiz response was incomplete. Reconnect to check your progress.');
+   }
    if(ackAttempt.current!==r.nonce){ackAttempt.current=r.nonce;let count=0;try{count=Number(sessionStorage.getItem(ackKey(r.nonce)))||0}catch{}setAcknowledged(Math.min(r.warnings||0,count))}
    clock.current=r.serverNow-performance.now();if(r.index!==active.current?.index||r.nonce!==active.current?.nonce)setOption(null);active.current=r;setState(r)};
  const pendingKey=(a)=>'no-incidents:'+user.uid+':'+id+':'+a.nonce;
@@ -100,8 +139,14 @@ function Attempt({id,hostTest}){
      sessionStorage.setItem(key,JSON.stringify(pending(a).filter(i=>i.incident!==incident.incident)));if(response.status!=='active')break}
    if(!pending(a).length && warningPending.current){warningPending.current=false;setReporting(false)}
  }
+ function handleActionError(err,duringRun=false){
+   if(!mounted.current)return;
+   if((hostTest||duringRun)&&[403,404,409].includes(err.status)){
+     onIssue({status:err.status,message:err.message,title:e?.title});
+   }else setMsg(err.message);
+ }
  function enqueue(task){
-   chain.current=chain.current.then(async()=>{if(!mounted.current)return;try{setMsg('');await task()}catch(err){if(mounted.current)setMsg(err.message)}});
+   chain.current=chain.current.then(async()=>{if(!mounted.current)return;try{setMsg('');await task()}catch(err){handleActionError(err,true)}});
    return chain.current;
  }
  function sync(){
@@ -119,7 +164,7 @@ function Attempt({id,hostTest}){
   },200);
   const online=()=>{nextSync.current=0;sync()};window.addEventListener('online',online);return()=>{clearInterval(timer);window.removeEventListener('online',online)}
  },[state?.index,state?.status,state?.nonce]);
- function reportIncident(kind,incident=crypto.randomUUID(),duration=0){
+ function reportIncident(kind,incident=quizSignalId(),duration=0){
      const a=active.current;
      if(!officialAttempt || !a?.question || a.status!=='active' || warningPending.current || a.warnings>acknowledged)return;
      warningPending.current=true;setReporting(true);
@@ -180,7 +225,11 @@ function Attempt({id,hostTest}){
    if(!captcha)ready();
    setBusy(true);
    try{apply(await api(path,{action:'start',delivery:true,retry,captcha,screen:screen.current,...(retry&&state?{previous:state.nonce}:{})}));setMsg('');setReview(null)}
-   catch(error){setMsg(error.message);if(!error.status||error.status>=500){setLoaded(false);setEntryRetry(n=>n+1)}}
+   catch(error){
+     if(retry||error.status!==409)handleActionError(error);
+     else setMsg(error.message);
+     if(!error.status||error.status>=500){setLoaded(false);setEntryRetry(n=>n+1)}
+   }
    finally{setBusy(false)}
  }
  async function startTest(retry=false){
@@ -203,7 +252,10 @@ function Attempt({id,hostTest}){
        if(error.status && error.status<500)throw error;
        setConfirming(true);
        try{confirm(await sendAction(body))}
-       catch{setMsg('Your answer could not be confirmed. Select Reconnect to attempt to check your progress.')}
+       catch(error){
+         if(hostTest&&error.status&&error.status<500)throw error;
+         setMsg('Your answer could not be confirmed. Select Reconnect to attempt to check your progress.')
+       }
        finally{setConfirming(false)}
      }
    });
@@ -217,7 +269,12 @@ function Attempt({id,hostTest}){
  if(!e)return <section className="page"><h1>Competition unavailable</h1><Msg>{msg||dirError}</Msg><Link to="/competitions">Browse competitions</Link></section>;
  const retrySync=active.current?.nonce&&(!state||['countdown','active'].includes(state.status))&&msg!=='Your quiz is still open. Continue with the current question.'?<button onClick={sync}>Reconnect to attempt</button>:null;
  return <section className="page quiz-page">{(!state||!['active','countdown'].includes(state.status))&&<Link className="quiz-back" to={hostTest?"/admin":"/competitions"}>{hostTest?"Back to admin console":"Back to competitions"}</Link>}<p className="eyebrow">{hostTest?'Private admin test':e.mode==='practice'?'Practice arena':'Official competition'}</p><h1>{e.title}</h1><Msg>{msg}</Msg>{msg&&retrySync}{confirming&&<p role="status">Checking whether your answer was saved. Keep this page open.</p>}{!online&&<p role="status" className="notice">{['countdown','active'].includes(state?.status)?'Connection lost. Your timer continues. Keep this page open while you reconnect.':'You are offline. Reconnect to continue.'}</p>}
- {state?.status==='countdown'?<div className="panel countdown" aria-live="polite"><h2>{now<state.begins?'Get ready':'Opening your first question'}</h2>{now<state.begins?<strong>{Math.ceil((state.begins-now)/1000)}</strong>:<p role="status">Keep this page open. Your question will appear automatically.</p>}</div>:state?.status==='active'?<div className="panel stack quiz"><div className="actions spread"><strong>Question {state.index+1} of {e.count}</strong><span className="time">{Math.max(0,Math.ceil((state.expires-now)/1000))} sec</span></div>
+ {state?.status==='countdown'?<div className="panel countdown" aria-live="polite">
+   {now<state.begins?<><h2>Get ready</h2><strong>{Math.ceil((state.begins-now)/1000)}</strong></>:
+     !online?<h2>Waiting for your connection</h2>:
+     msg?<h2>Reconnecting to your quiz</h2>:
+     <><h2>Opening your first question</h2><p role="status">Keep this page open. Your question will appear automatically.</p></>}
+ </div>:state?.status==='active'?<div className="panel stack quiz"><div className="actions spread"><strong>Question {state.index+1} of {e.count}</strong><span className="time">{Math.max(0,Math.ceil((state.expires-now)/1000))} sec</span></div>
  {now>=state.expires&&<p role="status">Time is up. Checking your progress.</p>}
  <progress value={state.index} max={e.count} aria-label="Quiz progress"/>
  {warned && <Warning number={state.warnings} limit={policy.threshold} message={msg} kind={state.lastIncident} onReturn={async()=>{if(await guard.resume() && (!policy.fullscreen || screen.current!=='fullscreen' || fullscreenElement() || await enterFullscreen())){warningPending.current=false;acknowledge(state.warnings)}}}/>}

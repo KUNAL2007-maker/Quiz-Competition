@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {screenshotShortcut,fullQuizWindow} from '../src/quizSignals.js';
+import {screenshotShortcut,fullQuizWindow,quizSignalId} from '../src/quizSignals.js';
+
+test('quiz signal IDs work with and without browser randomUUID support',()=>{
+  assert.equal(quizSignalId({randomUUID:()=> 'test-signal'}),'test-signal');
+  const source={getRandomValues(bytes){return bytes.fill(7)}};
+  assert.equal(quizSignalId(source),'07'.repeat(16));
+});
 
 test('multi-window hint uses outer dimensions in both orientations',()=>{
   const root={},doc={documentElement:root},win={screen:{availWidth:1280,availHeight:800},outerWidth:1280,outerHeight:800};

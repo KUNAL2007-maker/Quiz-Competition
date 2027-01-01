@@ -9,10 +9,14 @@ export async function adminTest(id,host,body,now=Date.now()){
   const event=await deck(id);
   requireThat(event.adminOpen===true&&!event.deleted,403,'Admin testing is closed.');
   const path='adminTests/'+digest(id,host.uid);
-  const version=digest(event.questions,event.seconds,event.security,event.mode,event.adminTestVersion);
+  // Map field order can vary between reads. Match the order used by eventData
+  // and settings, while keeping the question and option arrays in their original order.
+  const questions=event.questions.map(({text,options,correctIndex})=>({text,options,correctIndex}));
+  const policy=settings(event.security);
+  const version=digest(questions,event.seconds,event.security?policy:null,event.mode,event.adminTestVersion);
   if(!body){
     const stored=(await db.get(path))?.data;
-    return {event:publicEvent(event),eligible:true,policy:settings(event.security),
+    return {event:publicEvent(event),eligible:true,policy,
       attempt:stored?.version===version?{nonce:stored.nonce,status:stored.status}:null};
   }
   if(body.action==='review'){

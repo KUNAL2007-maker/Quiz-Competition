@@ -1,3 +1,10 @@
+// Older mobile browsers can generate random bytes without randomUUID.
+// These IDs only identify client-side signals and fair-play incidents.
+export function quizSignalId(source=globalThis.crypto){
+  if(typeof source.randomUUID==='function')return source.randomUUID();
+  return Array.from(source.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+}
+
 export function screenshotShortcut(event,platform=navigator.userAgent) {
   if(event.repeat)return false;
   if(event.key==='PrintScreen'||event.code==='PrintScreen'||event.keyCode===44)return true;

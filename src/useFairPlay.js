@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {fullscreenElement,fullQuizWindow,screenshotShortcut} from './quizSignals.js';
+import {fullscreenElement,fullQuizWindow,screenshotShortcut,quizSignalId} from './quizSignals.js';
 
 export function useFairPlay({active,nonce,policy,screen,report,signal,enter,waiting}){
   const [interrupted,setInterrupted]=useState(false);
@@ -16,7 +16,7 @@ export function useFairPlay({active,nonce,policy,screen,report,signal,enter,wait
     }
     function begin(kind){
       if(callbacks.current.waiting()||episode.current)return;
-      episode.current={kind,id:crypto.randomUUID(),at:Date.now(),sent:false};persist();
+      episode.current={kind,id:quizSignalId(),at:Date.now(),sent:false};persist();
       setInterrupted(true);timer.current=setTimeout(qualify,policy.grace*1000+10);
     }
     const visibility=()=>{
@@ -39,7 +39,7 @@ export function useFairPlay({active,nonce,policy,screen,report,signal,enter,wait
     }}catch{}
     if(document.hidden)visibility();
     if(!episode.current&&screen==='fullscreen'&&policy.fullscreen&&!fullscreenElement()){
-      episode.current={id:crypto.randomUUID(),kind:'restore',at:Date.now(),sent:true};setInterrupted(true)
+      episode.current={id:quizSignalId(),kind:'restore',at:Date.now(),sent:true};setInterrupted(true)
     }
     document.addEventListener('visibilitychange',visibility);
     for(const name of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(name,full);

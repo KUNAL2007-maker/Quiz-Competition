@@ -36,3 +36,66 @@ test('Admin Open grants repeatable private runs only to the host and never spend
   await set(1,false);await assert.rejects(testRun({action:'sync',nonce:a.nonce},16000),{status:403});
   await set(2,true);assert.equal((await testRun(null,17000)).attempt,null);
 });
+
+function privateRun(t){
+  const host={uid:'host',admin:true,verified:true};
+  const now=Date.now();
+  let clock=now;
+  t.mock.method(Date,'now',()=>clock);
+  const event={id:'preview',adminTestVersion:0,...eventData({
+    adminOpen:true,mode:'open',title:'Test quiz',opens:now+60000,closes:now+120000,seconds:10,
+    security:{shuffleQuestions:false,shuffleOptions:false},
+    questions:[{text:'Pick A',options:['A','B'],correctIndex:0}]
+  })};
+  const docs=new Map([['decks/preview',event]]);
+  t.mock.method(db,'get',async path=>docs.has(path)?{data:structuredClone(docs.get(path)),version:'v'}:null);
+  t.mock.method(db,'write',async writes=>{
+    for(const {path,data} of writes){
+      assert.match(path,/^adminTests\//);
+      docs.set(path,structuredClone(data));
+    }
+  });
+  const run=(body,ms)=>{clock=now+ms;return adminTest(event.id,host,body,clock)};
+  return {event,run};
+}
+
+for(const field of ['question','security']){
+  test(`Private test delivers question one when ${field} field order changes between reads`,async t=>{
+    const {event,run}=privateRun(t);
+    const start=await run({action:'start',delivery:true},0);
+    assert.equal(start.status,'countdown');
+    assert.equal(start.question,undefined);
+    const reverseKeys=obj=>Object.fromEntries(Object.entries(obj).reverse());
+    if(field==='question')event.questions=event.questions.map(reverseKeys);
+    else event.security=reverseKeys(event.security);
+    const active=await run({action:'sync',nonce:start.nonce},3200);
+    assert.deepEqual(active.question,{text:'Pick A',options:['A','B']});
+    assert.equal(active.expires,start.begins+10200);
+    assert.equal((await run(null,3300)).attempt.nonce,start.nonce);
+    assert.equal((await run({action:'sync',nonce:start.nonce},3400)).expires,active.expires);
+    assert.equal((await run({action:'answer',nonce:start.nonce,index:0,option:0},3500)).score,1);
+    assert.equal((await run({action:'review',nonce:start.nonce},3600)).questions[0].chosenIndex,0);
+  });
+}
+
+test('A real edit invalidates the old private run and allows a clean start',async t=>{
+  const {event,run}=privateRun(t);
+  const {nonce}=await run({action:'start',delivery:true},0);
+  const q=event.questions[0];
+  for(const change of [
+    {questions:[{...q,text:'Another question'}]}, {questions:[{...q,options:['B','A']}]},
+    {questions:[{...q,correctIndex:1}]}, {seconds:20}, {mode:'paid'},
+    {security:{...event.security,tab:false}}, {adminTestVersion:1}
+  ]){
+    const original=structuredClone(event);
+    Object.assign(event,change);
+    await assert.rejects(run({action:'sync',nonce},3200),{status:409});
+    assert.equal((await run(null,3200)).attempt,null);
+    Object.assign(event,original);
+  }
+  event.questions=[{...q,text:'Pick B',correctIndex:1}];
+  const fresh=await run({action:'start',delivery:true},3300);
+  assert.notEqual(fresh.nonce,nonce);
+  await assert.rejects(run({action:'sync',nonce},6400),{status:409});
+  assert.equal((await run({action:'sync',nonce:fresh.nonce},6500)).question.text,'Pick B');
+});
