@@ -21,7 +21,7 @@ const mainNav = [
 const profileNav = [['/profile', 'My Profile', UserCheck], ['/settings', 'Settings', Settings]];
 const titles = {
   '/': 'Overview', '/competitions': 'Competitions', '/leaderboard': 'Live Rankings', '/certification': 'Certification',
-  '/profile': 'My Profile', '/settings': 'Settings', '/login': 'Operator Access', '/admin': 'Admin Console', '/quiz': 'Competition Arena',
+  '/profile': 'My Profile', '/settings': 'Settings', '/login': 'Null Origin', '/admin': 'Admin Console', '/quiz': 'Competition Arena',
   '/standings': 'Final Standings', '/about': 'About Us', '/terms': 'Terms & Conditions', '/privacy': 'Privacy Policy', '/refund': 'Refund Policy',
   '/auth': 'Account Verification', '/verify': 'Certificate Verification', '/results': 'Quiz Results',
 };
@@ -70,7 +70,7 @@ export default function Shell() {
   useEffect(() => {
     dialog.current?.close();
     setPanel(null);
-    document.title = title + ' | Null Origin';
+    document.title = pathname === '/login' ? 'Null Origin' : title + ' | Null Origin';
     window.scrollTo(0, 0);
   }, [pathname, title]);
   const privatePage=!isPublicPage(pathname);
