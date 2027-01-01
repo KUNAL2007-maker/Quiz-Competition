@@ -16,7 +16,7 @@
     { "source": "/", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] },
     { "source": "/leaderboard", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] },
     { "source": "/competitions", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] },
-    { "source": "/((?!login|api|assets|models|branding/|.*\.[a-zA-Z0-9]+$).*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] },
+    { "source": "/((?!login|api|assets|models|branding/|.*\\.[a-zA-Z0-9]+$).*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] },
     { "source": "/index.html", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] },
     {
       "source": "/(.*)",
