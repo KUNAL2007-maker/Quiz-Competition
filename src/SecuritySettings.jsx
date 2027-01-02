@@ -21,8 +21,8 @@ export function SecurityMonitor({id}){
     try{const r=await api('/admin/events/'+id,{action:'monitor',after:more?next:null});setRows(old=>more?[...old,...r.rows]:r.rows);setNext(r.next)}
     catch(e){setError(e.message)}finally{setBusy(false)}
   }
-  async function review(ev,attempt){
-    ev.preventDefault();const f=new FormData(ev.currentTarget);setBusy(true);setError('');
+  async function review(ev,attempt,name){
+    ev.preventDefault();const f=new FormData(ev.currentTarget);if(f.get('decision')==='replacement'&&!window.confirm('Reset the attempt of '+name+' and approve one retake? Their current score will be removed from the leaderboard.'))return;setBusy(true);setError('');
     try{await api('/admin/events/'+id,{action:'review',attempt,decision:f.get('decision'),reason:f.get('reason')});await load()}
     catch(e){setError(e.message)}finally{setBusy(false)}
   }
@@ -33,7 +33,7 @@ export function SecurityMonitor({id}){
         {r.status==='disqualified'&&<p>Last qualifying activity: {r.reason}</p>}
         <ul>{r.log.map(x=><li key={x.id}>{date(x.at)} · {x.kind}{Number.isInteger(x.index)?' · Q'+(x.index+1):''} · {(x.duration/1000).toFixed(1)} s · {x.qualifies?'qualifying':'non-penalized'}</li>)}</ul>
         {r.reviews.map((v,i)=><p key={i}>{date(v.at)} · Manual review · {v.decision} · {v.reason}</p>)}
-        <form className="stack" onSubmit={e=>review(e,r.id)}><label>Decision<select name="decision"><option value="note">Record a technical review</option>{r.status!=='completed'&&<option value="replacement">Authorize a replacement while entry is open</option>}{r.status==='disqualified'&&<><option value="uphold">Uphold disqualification</option><option value="overturn">Overturn and apply original timer</option></>}</select></label><label>Reason<textarea required minLength={5} maxLength={500} name="reason"/></label><button disabled={busy}>Record decision</button></form>
+        <form className="stack" onSubmit={e=>review(e,r.id,r.name+' ('+r.username+')')}><label>Decision<select name="decision"><option value="note">Record a technical review</option>{<option value="replacement">Reset attempt — approve retake (technical issue)</option>}{r.status==='disqualified'&&<><option value="uphold">Uphold disqualification</option><option value="overturn">Overturn and apply original timer</option></>}</select></label><label>Reason<textarea required minLength={5} maxLength={500} name="reason"/></label><button disabled={busy}>Record decision</button></form>
       </details>)}{next&&<button disabled={busy} onClick={()=>load(true)}>Load more attempts</button>}</>}
     </section>
 }

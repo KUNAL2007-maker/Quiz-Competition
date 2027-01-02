@@ -17,14 +17,16 @@ export async function securityReview(event,body,host){
   const path='attempts/'+body.attempt,rec=await db.get(path),a=rec?.data;
   requireThat(a?.eventId===event.id,409,'Reload the attempt for review.');
   if(['overturn','uphold'].includes(body.decision))requireThat(a.status==='disqualified',409,'Reload the attempt for review.');
-  if(body.decision==='replacement')requireThat(!a.practice&&!a.replacementApproved&&['active','abandoned','disqualified'].includes(a.status)&&!event.stoppedAt&&Date.now()<event.closes,409,'A replacement requires an unfinished attempt while entry is open.');
+  if(body.decision==='replacement')requireThat(!a.practice&&!a.replacementApproved&&['active','abandoned','disqualified','completed'].includes(a.status)&&!event.stoppedAt&&Date.now()<event.closes,409,'A replacement requires entry to be open.');
   requireThat(!a.reviews?.some(x=>x.count===a.violations.length&&x.decision===body.decision&&(body.decision!=='note'||x.reason===body.reason.trim())),409,'This decision is already recorded.');
   const now=Date.now();
   a.reviews=[...a.reviews||[],{at:now,reviewer:host.uid,decision:body.decision,reason:body.reason.trim(),count:a.violations.length}];
   const writes=[{path,data:a,version:rec.version}];
   if(body.decision==='replacement'){
-    if(a.status==='active'){a.status='abandoned';a.finished=now}
+    if(['active','completed'].includes(a.status)){a.status='abandoned';a.finished=now}
     a.replacementApproved=true;
+    const deckPath='decks/'+event.id,current=await db.get(deckPath);
+    if(current?.data)writes.push({path:deckPath,data:{...current.data,boardRevision:(current.data.boardRevision||0)+1,revision:(current.data.revision||0)+1},version:current.version});
   }
   if(body.decision==='overturn'){
     a.forgiven=a.violations.length;a.status='active';delete a.finished;delete a.replacementApproved;

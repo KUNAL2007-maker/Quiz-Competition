@@ -49,7 +49,7 @@ test('initial delivery has one bounded allowance, with no question exposed in co
   const late=await f.enter({action:'answer',nonce:start.nonce,index:0,option:0});
   assert.equal(late.answerReceipt,'expired');assert.equal(late.index,1);
 });
-test('a host can authorize one verified replacement during entry while protecting completed receipts',async t=>{
+test('a host can authorize a verified replacement during entry, including resetting a completed attempt for a technical issue',async t=>{
   const f=setup(t),first=await f.enter({action:'start'}),id=attemptId('event',student.uid);
   const body={action:'review',decision:'replacement',attempt:id,reason:'Confirmed display failure'};
   await assert.rejects(f.api('POST','admin/events/event',body),{status:403});
@@ -65,7 +65,9 @@ test('a host can authorize one verified replacement during entry while protectin
   await f.enter({action:'answer',index:0,option:0,nonce:second.nonce});
   const receipt=await f.enter({action:'answer',index:1,option:1,nonce:second.nonce});
   assert.equal(receipt.score,2);
-  await assert.rejects(f.api('POST','admin/events/event',body,host),{status:409});
+  await f.api('POST','admin/events/event',{...body,reason:'Confirmed technical issue after completion'},host);
+  const third=await f.enter({action:'start',retry:true,previous:second.nonce});
+  assert.notEqual(second.nonce,third.nonce);
 });
 test('a failed settlement or cache write leaves confirmed finishers visible and participation independently verifiable',async t=>{
   const f=setup(t),id=attemptId('event',student.uid);
