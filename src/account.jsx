@@ -4,6 +4,7 @@ import {onIdTokenChanged,signInWithEmailAndPassword,createUserWithEmailAndPasswo
 import {auth,api,friendly} from './client';
 import {browserLocalPersistence,browserSessionPersistence,inMemoryPersistence,setPersistence} from 'firebase/auth';
 import {afterLogin} from './access';
+import {signInStorage} from './browserStorage.js';
 import {ArrowRight, Circle, CircleCheck, Eye, EyeOff, Flag, KeyRound, LockKeyhole, Mail, ShieldCheck, UserRound} from 'lucide-react';
 import Symbol from './branding/Symbol';
 import {NullOriginLogo} from './branding/NullOriginLogo';
@@ -44,6 +45,7 @@ export function AccountProvider({children}){
   return <Context.Provider value={{...state,refresh}}>{children}</Context.Provider>
 }
 export function Msg({children}){return children?<p className="notice" role="status">{children}</p>:null}
+const persistenceByStorage={local:browserLocalPersistence,session:browserSessionPersistence,memory:inMemoryPersistence};
 export function Login(){
   const {user,loading: restoring}=useAccount(), [params]=useSearchParams();
   const [mode,setMode]=useState('login'), [msg,setMsg]=useState(''), [busy,setBusy]=useState(false);
@@ -51,13 +53,24 @@ export function Login(){
   const [showPassword,setShowPassword]=useState(false);
   useEffect(()=>{try{if(sessionStorage.getItem('origin-sign-in-notice')==='expired'){sessionStorage.removeItem('origin-sign-in-notice');setMsg('Please sign in again with the same account to continue.')}}catch{}},[]);
   const [prepared,setPrepared]=useState(null);
+  const [storageNotice,setStorageNotice]=useState('');
   useEffect(()=>{
     if(!auth || user || restoring || busy || mode==='reset')return;
     let current=true;
     setPrepared(null);
-    setPersistence(auth,remember?browserLocalPersistence:browserSessionPersistence)
-      .then(()=>{if(current)setPrepared(remember)})
-      .catch(async()=>{try{await setPersistence(auth,inMemoryPersistence);if(current){setPrepared(remember);setMsg('This browser can only keep you signed in while this page is open.')}}catch{if(current)setMsg('Open Null Origin in your browser to sign in.')}});
+    const ready=storage=>{
+      if(!current)return;
+      setPrepared(remember);
+      setStorageNotice(storage==='memory'?'Keep this page open. Refreshing it will require signing in again.':
+        remember && storage==='session'?'This browser can keep you signed in only in this tab.':'');
+    };
+    const storage=signInStorage(remember);
+    setPersistence(auth,persistenceByStorage[storage])
+      .then(()=>ready(storage))
+      .catch(async()=>{
+        try{await setPersistence(auth,inMemoryPersistence);ready('memory')}
+        catch{if(current)setMsg('Open Null Origin in your browser to sign in.')}
+      });
     return ()=>{current=false};
   },[remember,user,restoring,busy,mode]);
   function rememberDevice(checked){
@@ -79,7 +92,6 @@ export function Login(){
         setMsg('If this address has an account, a reset email is on its way.');
         return;
       }
-      const persistence=remember?browserLocalPersistence:browserSessionPersistence;
       if(method==='google'){
         const provider=new GoogleAuthProvider();
         provider.setCustomParameters({prompt:'select_account'});
@@ -105,7 +117,7 @@ export function Login(){
         }finally{await signOut(auth)}
         return;
       }
-      try{await setPersistence(auth,persistence)}catch{await setPersistence(auth,inMemoryPersistence)}
+      try{await setPersistence(auth,persistenceByStorage[signInStorage(remember)])}catch{await setPersistence(auth,inMemoryPersistence)}
     }catch(err){setMsg(friendly(err))}finally{setBusy(false)}
   }
   function switchMode(next){setMode(next);setPending(false);setShowPassword(false);setMsg('')}
@@ -119,6 +131,7 @@ export function Login(){
     <h1 id="login-heading">{mode==='signup'?'Create an account':mode==='reset'?'Reset your password':'Sign in'}</h1>
     <p className="login-intro">{mode==='signup'?'Join Null Origin to enter quiz competitions.':mode==='reset'?'Enter the email address you use for Null Origin.':'Enter the competition with your Null Origin account.'}</p>
     <Msg>{msg}</Msg>
+    {mode!=='reset'&&storageNotice&&<p className="login-intro" role="status">{storageNotice}</p>}
     {mode!=='reset'&&<><label className="login-remember"><input type="checkbox" disabled={busy} checked={remember} onChange={e=>rememberDevice(e.target.checked)}/>Remember me on this device</label><button className="login-google" type="button" disabled={busy||restoring||prepared!==remember} onClick={e=>submit(e,'google')}><span aria-hidden="true" className="google-letter">G</span>Continue with Google</button><div className="login-divider"><span>or use email</span></div></>}
     <form className="login-form" onSubmit={e=>submit(e,e.nativeEvent.submitter?.value)}>
       <label htmlFor="access-email">Email address</label>

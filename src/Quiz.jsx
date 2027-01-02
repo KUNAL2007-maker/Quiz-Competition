@@ -1,3 +1,4 @@
+import {countdownSound} from './browserStorage.js';
 import {formatRupees} from '../shared/money.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {Link,Navigate,useBlocker,useParams,useSearchParams} from 'react-router-dom';
@@ -63,7 +64,7 @@ function Attempt({id,hostTest,onIssue}){
  const {user,profile,loading:authLoading}=useAccount(),{events,now:directoryNow,error:dirError,loading}=useEvents();
  const [testEvent,setTestEvent]=useState(null);
  const e=hostTest?testEvent:events.find(x=>x.id===id)||testEvent;
- const [state,setState]=useState(null),[loaded,setLoaded]=useState(false),[option,setOption]=useState(null),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false),[tick,setTick]=useState(0),[review,setReview]=useState(null);
+ const [state,setState]=useState(null),[loaded,setLoaded]=useState(false),[option,setOption]=useState(null),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false),[,setTick]=useState(0),[review,setReview]=useState(null);
  const active=useRef(null),clock=useRef(0),chain=useRef(Promise.resolve()),mounted=useRef(true),nextSync=useRef(0),audio=useRef(null),beep=useRef(-1),inFlight=useRef(false);
  const path=(hostTest?'/admin/test/':'/quiz/')+id;
  const [acknowledged,setAcknowledged]=useState(0),ackAttempt=useRef(null);
@@ -109,7 +110,7 @@ function Attempt({id,hostTest,onIssue}){
        if(!request)throw Error();
        await request.call(root);
        ownsFullscreen.current=true;
-       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+       await new Promise(resolve=>{requestAnimationFrame(()=>requestAnimationFrame(resolve))});
      }
      if(fullscreenElement()!==root)throw Error();
      screen.current='fullscreen';setCompat('');setMsg('');return true;
@@ -206,7 +207,7 @@ function Attempt({id,hostTest,onIssue}){
    setMsg('');
    try{
      const C=window.AudioContext||window.webkitAudioContext;
-     if(C&&localStorage.getItem('origin-countdown-sound')!=='off'){
+     if(C&&countdownSound()){
        audio.current??=new C();
        audio.current.resume().catch(()=>{});
      }
@@ -261,6 +262,8 @@ function Attempt({id,hostTest,onIssue}){
    });
    setBusy(false)
  }
+ // The public directory can still have the question count from before a host edit.
+ const questionCount=state?.count??testEvent?.count??e?.count;
  const now=performance.now()+clock.current;
  if((!hostTest&&loading&&!e)||authLoading||!loaded)return <p role="status">Loading competition…</p>;
  if(e?.archived)return <Navigate to="/competitions?view=history" replace/>;
@@ -274,9 +277,9 @@ function Attempt({id,hostTest,onIssue}){
      !online?<h2>Waiting for your connection</h2>:
      msg?<h2>Reconnecting to your quiz</h2>:
      <><h2>Opening your first question</h2><p role="status">Keep this page open. Your question will appear automatically.</p></>}
- </div>:state?.status==='active'?<div className="panel stack quiz"><div className="actions spread"><strong>Question {state.index+1} of {e.count}</strong><span className="time">{Math.max(0,Math.ceil((state.expires-now)/1000))} sec</span></div>
+ </div>:state?.status==='active'?<div className="panel stack quiz"><div className="actions spread"><strong>Question {state.index+1} of {questionCount}</strong><span className="time">{Math.max(0,Math.ceil((state.expires-now)/1000))} sec</span></div>
  {now>=state.expires&&<p role="status">Time is up. Checking your progress.</p>}
- <progress value={state.index} max={e.count} aria-label="Quiz progress"/>
+ <progress value={state.index} max={questionCount} aria-label="Quiz progress"/>
  {warned && <Warning number={state.warnings} limit={policy.threshold} message={msg} kind={state.lastIncident} onReturn={async()=>{if(await guard.resume() && (!policy.fullscreen || screen.current!=='fullscreen' || fullscreenElement() || await enterFullscreen())){warningPending.current=false;acknowledge(state.warnings)}}}/>}
  {state.warnings>0&&<p className="notice">Warnings used · {state.warnings}/{policy.threshold}</p>}
  {reporting&&!warned&&!guard.interrupted&&<p role="status">Checking your attempt. Keep this page open. The timer continues.</p>}
@@ -284,9 +287,9 @@ function Attempt({id,hostTest,onIssue}){
  <div ref={questionPanel} className={officialAttempt?'official-questions stack':'stack'} hidden={covered} data-protected={officialAttempt&&policy.clipboard} onCopy={clipboard} onCut={clipboard} onPaste={clipboard} onContextMenu={clipboard} onDragStart={clipboard} onKeyDown={clipboard}>
  {officialAttempt&&policy.watermark&&<small className="quiz-watermark">Null Origin · {profile?.username||'Official competition'}</small>}
  <fieldset disabled={busy||now>=state.expires||covered}><legend tabIndex="-1">{state.question.text}</legend>{state.question.options.map((o,i)=><label className={'choice '+(i===option?'chosen':'')} key={i}><input type="radio" name="answer" checked={i===option} onChange={()=>setOption(i)}/><span>{o}</span></label>)}</fieldset>
- <button className="btn bottom" disabled={busy||!online||covered||option===null||now>=state.expires} onClick={answer}>{busy?'Saving…':state.index+1===e.count?'Submit Quiz':'Next'}</button></div></div>:
+ <button className="btn bottom" disabled={busy||!online||covered||option===null||now>=state.expires} onClick={answer}>{busy?'Saving…':state.index+1===questionCount?'Submit Quiz':'Next'}</button></div></div>:
  state?<div className="panel stack"><h2>{state.status==='completed'?'Quiz complete':state.status==='disqualified'?'Disqualified':'Attempt abandoned'}</h2>
- {state.status==='completed'?<><p className="score">{state.score} / {e.count}</p><p>Total time · {duration(state.elapsed)}</p><p>{hostTest?'Test run complete.':e.mode==='practice'?'Your practice quiz is complete.':'Your submission is saved. Your score will appear in this competition’s rankings.'}</p>{!hostTest&&e.mode!=='practice'&&<Support/>}<button onClick={async()=>{try{const r=hostTest?await api(path,{action:'review',nonce:state.nonce}):await api(path+'/review');setReview(r.questions);setMsg('')}catch(err){setMsg(err.message)}}}>View answer review</button>{review?.map((q,i)=><div className="review" key={i}><strong>{i+1}. {q.text}</strong><p>Your answer · {q.options[q.chosenIndex]||'Not answered'}</p><p>Correct answer · {(q.accepted||[q.correctIndex]).map(i=>q.options[i]).join(' / ')}</p></div>)}</>:<>
+ {state.status==='completed'?<><p className="score">{state.score} / {questionCount}</p><p>Total time · {duration(state.elapsed)}</p><p>{hostTest?'Test run complete.':e.mode==='practice'?'Your practice quiz is complete.':'Your submission is saved. Your score will appear in this competition’s rankings.'}</p>{!hostTest&&e.mode!=='practice'&&<Support/>}<button onClick={async()=>{try{const r=hostTest?await api(path,{action:'review',nonce:state.nonce}):await api(path+'/review');setReview(r.questions);setMsg('')}catch(err){setMsg(err.message)}}}>View answer review</button>{review?.map((q,i)=><div className="review" key={i}><strong>{i+1}. {q.text}</strong><p>Your answer · {q.options[q.chosenIndex]||'Not answered'}</p><p>Correct answer · {(q.accepted||[q.correctIndex]).map(i=>q.options[i]).join(' / ')}</p></div>)}</>:<>
    <p>{state.status==='disqualified'?'This competition is locked after repeated fair-play incidents.':'This attempt was not completed.'} This attempt is ineligible for rankings and certificates.</p>
    {state.status==='abandoned'&&<Support/>}
    {state.status==='disqualified'&&<p>If you think this is a mistake, reach out to us at <a className="arena-text-link" href="mailto:contact@nullorigin.live">contact@nullorigin.live</a>.</p>}
@@ -294,7 +297,7 @@ function Attempt({id,hostTest,onIssue}){
  {state.replacementApproved&&directoryNow<e.closes&&<div className="stack"><p>A replacement attempt has been approved. Complete verification to begin.</p><QuizCheck challenge={challenge} disabled={!online||busy} onReady={async()=>{ready();return enterFullscreen()}} onVerified={token=>start(true,token)}/></div>}
  {hostTest?<button className="btn" onClick={()=>startTest(true)} disabled={busy||!online}>Run test again</button>:e.mode==='practice'?<button onClick={()=>start(true)} disabled={busy}>Practice again</button>:rankingPhase(e,directoryNow)==='final'?<Link className="btn" to={'/standings/'+id}>Final standings</Link>:<Link className="btn" to={'/leaderboard/'+id}>View live rankings</Link>}</div>:
  <div className="briefing panel stack"><h2>Before you start</h2>
- <div className="briefing-stats"><span><Layers aria-hidden="true"/>{e.count} questions</span><span><Timer aria-hidden="true"/>{e.seconds}s per question</span></div>
+ <div className="briefing-stats"><span><Layers aria-hidden="true"/>{questionCount} questions</span><span><Timer aria-hidden="true"/>{e.seconds}s per question</span></div>
  {e.mode==='paid'&&<p className="ticket-prize">Paid event{e.prizePool>0&&<strong>Prize pool {formatRupees(e.prizePool)}</strong>}</p>}
  <p>Select an answer and choose Next. On the last question, choose Submit Quiz. When a question times out, it is recorded as unanswered.</p>
  {!hostTest&&e.mode==='paid'&&<div className="stack"><p>{eligible===true?'Your registration is confirmed for this competition.':'Register for this paid event, then sign in with your registered email.'}</p>{eligible!==true && e.registrationUrl && <a className="arena-text-link" href={e.registrationUrl} target="_blank" rel="noopener noreferrer">Open event registration</a>}</div>}
