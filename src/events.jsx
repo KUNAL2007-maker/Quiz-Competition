@@ -1,6 +1,6 @@
 import React,{createContext,useCallback,useContext,useEffect,useRef,useState} from 'react';
 import {Link,Navigate,useLocation,useNavigate,useParams,useSearchParams} from 'react-router-dom';
-import {api,date,duration} from './client';
+import {api,date} from './client';
 import {useAccount,Msg} from './account';
 import {ArrowRight, ChevronDown, CalendarDays, Clock3, Flag, Layers, Medal, Timer, Trophy} from 'lucide-react';
 import {formatRupees} from '../shared/money.js';
@@ -107,11 +107,11 @@ function CompetitionBoard({event,finalView=false}) {
     {error && <div className="board-notice"><Msg>{result?'Rankings could not be refreshed. The last available scores are shown.':'Rankings could not load. Select Retry rankings to try again.'}</Msg><button onClick={()=>setRetry(x=>x+1)}>Retry rankings</button></div>}
     {result?.stale&&!error&&<p role="status" className="board-notice">Rankings could not be refreshed. The last available scores are shown.</p>}
     {pendingFinal && <p className="board-notice" role="status">Results are being confirmed. Placements may change.</p>}
-    {list.length ? <><table className="arena-table"><caption className="arena-sr">Rankings for {event.title}. Higher scores rank first. Faster times break ties.</caption>
-      <thead><tr>{['Rank',event.showParticipantNames?'Participant':'Username','Score','Time'].map(col=><th scope="col" key={col}>{col}</th>)}</tr></thead>
+    {list.length ? <><table className="arena-table"><caption className="arena-sr">Rankings for {event.title}. Higher scores rank first.</caption>
+      <thead><tr>{['Rank',event.showParticipantNames?'Participant':'Username','Score'].map(col=><th scope="col" key={col}>{col}</th>)}</tr></thead>
       <tbody>{list.slice(current*25,current*25+25).map((row,i)=><tr key={current*25+i} className={row.rank===1?'first-place':''}>
         <td><span className={'rank-token rank-'+Math.min(row.rank,4)}>{row.rank<=3 && <Medal aria-hidden="true"/>}{row.rank}</span></td>
-        <th scope="row">{row.displayName?<><span>{row.displayName}</span><small className="board-handle">@{row.username}</small></>:row.username}</th><td className="board-score">{row.score}<small>/{event.maxScore||event.count}</small></td><td>{duration(row.elapsed)}</td></tr>)}</tbody></table>
+        <th scope="row">{row.displayName?<><span>{row.displayName}</span><small className="board-handle">@{row.username}</small></>:row.username}</th><td className="board-score">{row.score}<small>/{event.maxScore||event.count}</small></td></tr>)}</tbody></table>
       {pages>1 && <nav className="board-pages" aria-label="Leaderboard pages"><button disabled={!current} onClick={()=>setPage(current-1)}>Previous</button><span>Page {current+1} of {pages}</span><button disabled={current+1===pages} onClick={()=>setPage(current+1)}>Next</button></nav>}
       </> : result && !pendingFinal ? <EmptyState icon={Medal} title={result.final?'No finishers':'No scores yet'}>{result.final?'No participants finished this competition.':'Rankings appear as participants finish.'}</EmptyState> : !error && !pendingFinal && <p className="board-notice" role="status">Loading rankings…</p>}
   </section>;
