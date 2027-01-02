@@ -22,7 +22,7 @@ export function SecurityMonitor({id}){
     catch(e){setError(e.message)}finally{setBusy(false)}
   }
   async function review(ev,attempt,name){
-    ev.preventDefault();const f=new FormData(ev.currentTarget);if(f.get('decision')==='replacement'&&!window.confirm('Reset the attempt of '+name+' and approve one retake? Their current score will be removed from the leaderboard.'))return;setBusy(true);setError('');
+    ev.preventDefault();const f=new FormData(ev.currentTarget);setBusy(true);setError('');
     try{await api('/admin/events/'+id,{action:'review',attempt,decision:f.get('decision'),reason:f.get('reason')});await load()}
     catch(e){setError(e.message)}finally{setBusy(false)}
   }
